@@ -1,0 +1,43 @@
+from fastapi import APIRouter
+from fastapi import Depends
+from fastapi import HTTPException
+
+from sqlalchemy.orm import Session
+
+from app.database.db import get_db
+
+from app.auth.jwt_handler import (
+    oauth2_scheme,
+    verify_token
+)
+
+from app.models.user import User
+
+router = APIRouter(
+    prefix="/users",
+    tags=["Users"]
+)
+
+@router.get("/me")
+def get_current_user(
+    token: str = Depends(oauth2_scheme),
+    db: Session = Depends(get_db)
+):
+
+    email = verify_token(token)
+
+    if not email:
+        raise HTTPException(
+            status_code=401,
+            detail="Invalid Token"
+        )
+
+    user = db.query(User).filter(
+        User.email == email
+    ).first()
+
+    return {
+        "id": user.id,
+        "name": user.name,
+        "email": user.email
+    }
