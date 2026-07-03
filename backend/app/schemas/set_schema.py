@@ -48,7 +48,7 @@ class SetResponse(BaseModel):
 
 class GenerateAndSaveRequest(BaseModel):
 
-    user_id: int
+    
     event_type: str
     genre: str
     duration: str

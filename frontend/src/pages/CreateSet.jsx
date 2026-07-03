@@ -37,8 +37,7 @@ export default function CreateSet() {
 
             const payload = {
 
-                user_id: user.id,
-
+            
                 event_type: formData.event_type,
 
                 genre: formData.genre,
@@ -129,15 +128,7 @@ export default function CreateSet() {
 
             >
 
-                <Grid
-
-                    item
-
-                    xs={12}
-
-                    lg={5}
-
-                >
+                <Grid item xs={12} lg={5}>
 
                     <GlassCard>
 
@@ -153,15 +144,7 @@ export default function CreateSet() {
 
                 </Grid>
 
-                <Grid
-
-                    item
-
-                    xs={12}
-
-                    lg={7}
-
-                >
+                <Grid item xs={12} lg={7}>
 
                     <GlassCard>
 

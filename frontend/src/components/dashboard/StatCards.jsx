@@ -38,13 +38,7 @@ export default function StatsCards({ dashboard }) {
 
                 stats.map((item) => (
 
-                    <Grid
-                        item
-                        xs={12}
-                        sm={6}
-                        lg={3}
-                        key={item.title}
-                    >
+                    <Grid item xs={12} sm={6} lg={3} key={item.title}>
 
                         <Card
                             sx={{

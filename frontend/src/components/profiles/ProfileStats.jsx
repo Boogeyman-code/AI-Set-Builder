@@ -1,146 +1,42 @@
-import {
+import { useEffect, useState } from "react";
+import { Grid, Card, CardContent, Typography } from "@mui/material";
+import { getMySets } from "../../services/libraryService";
+import { getUser } from "../../utils/auth";
 
-    Avatar,
-    Box,
-    Card,
-    CardContent,
-    Typography,
-    Divider,
-    Chip,
-    Stack
+export default function ProfileStats() {
 
-} from "@mui/material";
+    const [totalSets, setTotalSets] = useState(0);
 
-import PersonIcon from "@mui/icons-material/Person";
+    useEffect(() => {
+        const user = getUser();
+        if (user) {
+            getMySets(user.id)
+                .then((sets) => setTotalSets(sets.length))
+                .catch(() => {});
+        }
+    }, []);
 
-export default function ProfileCard({
-
-    profile
-
-}) {
-
-    if (!profile) return null;
+    const stats = [
+        { label: "Total AI Sets", value: totalSets },
+        { label: "Subscription", value: "Free Plan" },
+    ];
 
     return (
-
-        <Card
-
-            sx={{
-
-                borderRadius:4,
-
-                boxShadow:5
-
-            }}
-
-        >
-
-            <CardContent>
-
-                <Box
-
-                    display="flex"
-
-                    flexDirection="column"
-
-                    alignItems="center"
-
-                >
-
-                    <Avatar
-
-                        sx={{
-
-                            width:110,
-
-                            height:110,
-
-                            fontSize:42,
-
-                            bgcolor:"#7c3aed"
-
-                        }}
-
-                    >
-
-                        <PersonIcon
-
-                            fontSize="large"
-
-                        />
-
-                    </Avatar>
-
-                    <Typography
-
-                        variant="h5"
-
-                        mt={2}
-
-                        fontWeight="bold"
-
-                    >
-
-                        {profile.name}
-
-                    </Typography>
-
-                    <Typography
-
-                        color="text.secondary"
-
-                    >
-
-                        {profile.email}
-
-                    </Typography>
-
-                    <Chip
-
-                        label="Free Plan"
-
-                        color="success"
-
-                        sx={{ mt:2 }}
-
-                    />
-
-                </Box>
-
-                <Divider sx={{ my:3 }} />
-
-                <Stack spacing={2}>
-
-                    <Typography>
-
-                        <b>User ID :</b> {profile.id}
-
-                    </Typography>
-
-                    <Typography>
-
-                        <b>Name :</b> {profile.name}
-
-                    </Typography>
-
-                    <Typography>
-
-                        <b>Email :</b> {profile.email}
-
-                    </Typography>
-
-                    <Typography>
-
-                        <b>Account :</b> Free Plan
-
-                    </Typography>
-
-                </Stack>
-
-            </CardContent>
-
-        </Card>
-
+        <Grid container spacing={3} mb={4}>
+            {stats.map((stat) => (
+                <Grid item xs={12} sm={6} md={3} key={stat.label}>
+                    <Card sx={{ borderRadius: 3, boxShadow: 3 }}>
+                        <CardContent>
+                            <Typography variant="h6" color="text.secondary">
+                                {stat.label}
+                            </Typography>
+                            <Typography variant="h4" fontWeight="bold">
+                                {stat.value}
+                            </Typography>
+                        </CardContent>
+                    </Card>
+                </Grid>
+            ))}
+        </Grid>
     );
-
 }

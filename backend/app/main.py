@@ -7,8 +7,8 @@ from app.models.set import Set
 
 from app.routers import auth
 from app.routers import users, sets
-
 from app.routers import dashboard
+from app.routers import payments
 
 from fastapi.middleware.cors import CORSMiddleware
 
@@ -33,6 +33,7 @@ app.include_router(users.router)
 app.include_router(auth.router)
 app.include_router(sets.router)
 app.include_router(dashboard.router)
+app.include_router(payments.router)
 
 # Create all tables
 Base.metadata.create_all(bind=engine)

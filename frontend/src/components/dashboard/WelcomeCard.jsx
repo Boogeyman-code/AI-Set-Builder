@@ -27,12 +27,7 @@ export default function WelcomeCard() {
                 }}
             >
 
-                <Box
-                    display="flex"
-                    justifyContent="space-between"
-                    alignItems="center"
-                    flexWrap="wrap"
-                >
+                <Box sx={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap" }}>
 
                     <Box>
 

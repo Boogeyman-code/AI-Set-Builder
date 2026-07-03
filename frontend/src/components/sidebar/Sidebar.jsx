@@ -1,5 +1,6 @@
 import {
     Home,
+    Settings,
     Music2,
     Library,
     User,
@@ -53,7 +54,13 @@ export default function Sidebar() {
         {
             title: "Subscription",
             icon: <CreditCard size={20} />,
-            path: "/pricing"
+            path: "/subscription"
+        },
+
+        {
+            title: "Settings",
+            icon: <Settings size={20} />,
+            path: "/settings"
         }
 
     ];

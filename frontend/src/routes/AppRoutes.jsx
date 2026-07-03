@@ -6,6 +6,8 @@ import Dashboard from "../pages/Dashboard";
 import CreateSet from "../pages/CreateSet";
 import MyLibrary from "../pages/MyLibrary";
 import Profile from "../pages/Profile";
+import Subscription from "../pages/subscription";
+import Settings from "../pages/Settings";
 
 import ProtectedRoute from "../components/routes/ProtectedRoute";
 
@@ -33,6 +35,16 @@ export default function AppRoutes() {
 
                 <Route path="/profile" element={
                     <ProtectedRoute><Profile /></ProtectedRoute>
+                } />
+
+                <Route path="/pricing" element={
+                    <ProtectedRoute><Subscription/></ProtectedRoute>
+                } />
+                <Route path="/subscription" element={
+                    <ProtectedRoute><Subscription/></ProtectedRoute>
+                } />
+                <Route path="/settings" element={
+                    <ProtectedRoute><Settings/></ProtectedRoute>
                 } />
 
             </Routes>

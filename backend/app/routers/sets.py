@@ -1,7 +1,17 @@
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import (
+    APIRouter,
+    Depends,
+    HTTPException,
+    status
+)
+
 from sqlalchemy.orm import Session
+
 from app.database.db import get_db
-from app.ai_engine.set_generator import generate_dj_set as generate_ai_set
+
+from app.ai_engine.set_generator import (
+    generate_dj_set as generate_ai_set
+)
 
 from app.schemas.set_schema import (
     SetGenerateRequest,
@@ -20,10 +30,26 @@ from app.services.set_service import (
     generate_and_save_set
 )
 
+from app.services.subscription_service import (
+    get_or_create_subscription,
+    can_generate_set,
+    increment_usage,
+    get_usage_details
+)
+
+from app.auth.jwt_handler import (
+    oauth2_scheme,
+    verify_token
+)
+
+from app.models.user import User
+
+
 router = APIRouter(
     prefix="/sets",
     tags=["DJ Sets"]
 )
+
 
 @router.post(
     "/save",
@@ -44,6 +70,7 @@ def save_generated_set(
         "message": "Set saved successfully"
     }
 
+
 @router.post(
     "/generate",
     response_model=SetGenerateResponse
@@ -53,6 +80,7 @@ def generate_set(
 ):
 
     return generate_dj_set(request)
+
 
 @router.get(
     "/my-sets/{user_id}",
@@ -68,6 +96,7 @@ def my_sets(
         user_id
     )
 
+
 @router.delete(
     "/{set_id}"
 )
@@ -82,6 +111,7 @@ def remove_set(
     )
 
     if not deleted:
+
         raise HTTPException(
             status_code=404,
             detail="Set not found"
@@ -91,37 +121,176 @@ def remove_set(
         "message": "Set deleted successfully"
     }
 
+
 @router.post(
     "/generate-ai"
 )
 def ai_set(
     request: SetGenerateRequest
 ):
-    
+
     return generate_ai_set(request)
 
 
-@router.post("/generate-and-save")
+@router.post(
+    "/generate-and-save"
+)
 def generate_and_save(
     request: GenerateAndSaveRequest,
+
+    token: str = Depends(oauth2_scheme),
+
     db: Session = Depends(get_db)
 ):
 
-    ai_result = generate_ai_set(
-        request
+    # 1. Verify JWT
+
+    email = verify_token(token)
+
+    if not email:
+
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Invalid or expired token"
+        )
+
+
+    # 2. Find authenticated user
+
+    user = (
+        db.query(User)
+        .filter(
+            User.email == email
+        )
+        .first()
     )
 
-    saved_set = generate_and_save_set(
+    if not user:
+
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="User not found"
+        )
+
+
+    # 3. Get subscription
+
+    subscription = get_or_create_subscription(
         db,
-        request,
-        str(ai_result)
+        user.id
     )
+
+
+    # 4. Check lifetime free limit
+
+    if not can_generate_set(subscription):
+
+        usage = get_usage_details(
+            subscription
+        )
+
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail={
+                "message":
+                    "You have used your 1 lifetime free AI DJ Set.",
+
+                "upgrade_required": True,
+
+                "plan": subscription.plan,
+
+                "used": usage["used"],
+
+                "limit": usage["limit"],
+
+                "remaining": usage["remaining"],
+
+                "limit_type": usage["limit_type"]
+            }
+        )
+
+
+    try:
+
+        # 5. Generate using existing AI/Ollama flow
+
+        ai_result = generate_ai_set(
+            request
+        )
+
+
+        # 6. Save against JWT-authenticated user
+
+        saved_set = generate_and_save_set(
+            db,
+            request,
+            str(ai_result),
+            user.id
+        )
+
+
+        # 7. Increment free usage
+
+        increment_usage(
+            subscription
+        )
+
+
+        # 8. Commit save + usage together
+
+        db.commit()
+
+        db.refresh(saved_set)
+
+        db.refresh(subscription)
+
+
+    except HTTPException:
+
+        db.rollback()
+
+        raise
+
+
+    except Exception as error:
+
+        db.rollback()
+
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail=(
+                f"AI set generation or save failed: "
+                f"{str(error)}"
+            )
+        )
+
+
+    usage = get_usage_details(
+        subscription
+    )
+
 
     return {
 
         "set_id": saved_set.id,
 
-        "message": "AI Set Generated And Saved",
+        "message":
+            "AI Set Generated And Saved",
 
-        "generated_set": ai_result
+        "generated_set": ai_result,
+
+        "subscription": {
+
+            "plan": usage["plan"],
+
+            "used": usage["used"],
+
+            "limit": usage["limit"],
+
+            "remaining": usage["remaining"],
+
+            "limit_type": usage["limit_type"]
+
+        }
+
     }

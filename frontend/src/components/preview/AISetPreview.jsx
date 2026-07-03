@@ -286,7 +286,7 @@ export default function AISetPreview({
 
                             mt={1}
 
-                            textAlign="center"
+                            sx={{ textAlign: "center" }}
 
                         >
 

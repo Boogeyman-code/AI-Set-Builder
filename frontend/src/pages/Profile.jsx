@@ -41,6 +41,8 @@ export default function Profile() {
 
             const data = await getProfile();
 
+            console.log("Profile Data:", data);
+
             setProfile(data);
 
         }
@@ -109,7 +111,7 @@ export default function Profile() {
 
                 <Grid container spacing={4}>
 
-                    <Grid size={{ xs: 12, md: 5 }}>
+                    <Grid item xs={12} md={5}>
 
                         <ProfileCard
 
@@ -119,7 +121,7 @@ export default function Profile() {
 
                     </Grid>
 
-                    <Grid size={{ xs: 12, md: 7 }}>
+                    <Grid item xs={12} md={7}>
 
                         <Box
                             sx={{
