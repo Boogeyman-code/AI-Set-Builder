@@ -6,21 +6,12 @@ from sqlalchemy import ForeignKey
 from app.database.db import Base
 
 
-
 class Set(Base):
-
     __tablename__ = "sets"
 
-    id = Column(
-        Integer,
-        primary_key=True,
-        index=True
-    )
+    id = Column(Integer, primary_key=True, index=True)
 
-    user_id = Column(
-        Integer,
-        ForeignKey("users.id")
-    )
+    user_id = Column(Integer, ForeignKey("users.id"))
 
     event_type = Column(String)
 

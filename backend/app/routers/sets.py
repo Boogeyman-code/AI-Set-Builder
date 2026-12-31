@@ -1,296 +1,287 @@
-from fastapi import (
-    APIRouter,
-    Depends,
-    HTTPException,
-    status
-)
-
+import json
+from app.schemas.set_schema import Edit
+from app.services.planner import plan
+from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session
-
 from app.database.db import get_db
-
-from app.ai_engine.set_generator import (
-    generate_dj_set as generate_ai_set
-)
-
-from app.schemas.set_schema import (
-    SetGenerateRequest,
-    SetGenerateResponse,
-    SaveSetRequest,
-    SaveSetResponse,
-    SetResponse,
-    GenerateAndSaveRequest
-)
-
-from app.services.set_service import (
-    generate_dj_set,
-    save_set,
-    get_user_sets,
-    delete_set,
-    generate_and_save_set
-)
-
-from app.services.subscription_service import (
-    get_or_create_subscription,
-    can_generate_set,
-    increment_usage,
-    get_usage_details
-)
-
-from app.auth.jwt_handler import (
-    oauth2_scheme,
-    verify_token
-)
-
+from app.auth.jwt_handler import current_user
 from app.models.user import User
+from app.models.set import Set
+from app.schemas.set_schema import GenerateAndSaveRequest
+from app.ai_engine.set_generator import generate_dj_set
+from app.services.subscription_service import entitlement
+from app.models.studio import Pass
+
+router = APIRouter(prefix="/sets")
 
 
-router = APIRouter(
-    prefix="/sets",
-    tags=["DJ Sets"]
-)
-
-
-@router.post(
-    "/save",
-    response_model=SaveSetResponse
-)
-def save_generated_set(
-    request: SaveSetRequest,
-    db: Session = Depends(get_db)
+@router.get("/")
+@router.get("/my-sets/{user_id}")
+def library(
+    user_id: int | None = None,
+    user=Depends(current_user),
+    db: Session = Depends(get_db),
 ):
+    if user_id is not None and user_id != user.id:
+        raise HTTPException(404, "Library not found")
+    return [
+        dict(
+            id=s.id,
+            event_type=s.event_type,
+            genre=s.genre,
+            duration=s.duration,
+            crowd_type=s.crowd_type,
+        )
+        for s in db.query(
+            Set.id, Set.event_type, Set.genre, Set.duration, Set.crowd_type
+        )
+        .filter(Set.user_id == user.id)
+        .order_by(Set.id.desc())
+    ]
 
-    saved_set = save_set(
-        db,
-        request
+
+def owned(db, uid, sid):
+    item = db.query(Set).filter_by(user_id=uid, id=sid).first()
+    if not item:
+        raise HTTPException(404, "Set not found")
+    return item
+
+
+@router.get("/{set_id}")
+def detail(set_id: int, user=Depends(current_user), db: Session = Depends(get_db)):
+    return owned(db, user.id, set_id)
+
+
+@router.delete("/{set_id}", status_code=204)
+def remove(set_id: int, user=Depends(current_user), db: Session = Depends(get_db)):
+    db.delete(owned(db, user.id, set_id))
+    db.commit()
+
+
+@router.post("/generate-and-save")
+def generate(
+    data: GenerateAndSaveRequest,
+    user=Depends(current_user),
+    db: Session = Depends(get_db),
+):
+    uid = user.id
+    initial = entitlement(db, uid)[1]
+    if initial["plan"] == "Free":
+        data.reserves = False
+    ai = data.source != "catalogue"
+    if ai:
+        if not initial["remaining"]:
+            raise HTTPException(
+                403, "AI allowance exhausted. You can still import a catalogue."
+            )
+        db.rollback()
+    tracks = generate_dj_set(data) if ai else data.tracks
+    result = json.dumps(plan(data, tracks), ensure_ascii=False)
+    # Keep network calls outside the database transaction and recheck before charging.
+    db.query(User).filter_by(id=uid).with_for_update().one()
+    sub, usage = entitlement(db, uid)
+    if usage["period"] != initial["period"]:
+        raise HTTPException(409, "Plan changed. Please retry.")
+    if ai and not usage["remaining"]:
+        raise HTTPException(403, "Allowance already used. Check your library.")
+    item = Set(
+        user_id=uid,
+        generated_set=result,
+        **data.model_dump(include={"event_type", "genre", "duration", "crowd_type"}),
     )
+    db.add(item)
+    if ai:
+        if isinstance(sub, Pass):
+            sub.used += 1
+        else:
+            sub.sets_used += 1
+    db.flush()
+    response = dict(set_id=item.id, subscription=entitlement(db, uid)[1])
+    db.commit()
+    return response
 
-    return {
-        "id": saved_set.id,
-        "message": "Set saved successfully"
-    }
 
-
-@router.post(
-    "/generate",
-    response_model=SetGenerateResponse
-)
-def generate_set(
-    request: SetGenerateRequest
+@router.put("/{set_id}")
+def update(
+    set_id: int, edit: Edit, user=Depends(current_user), db: Session = Depends(get_db)
 ):
-
-    return generate_dj_set(request)
-
-
-@router.get(
-    "/my-sets/{user_id}",
-    response_model=list[SetResponse]
-)
-def my_sets(
-    user_id: int,
-    db: Session = Depends(get_db)
-):
-
-    return get_user_sets(
-        db,
-        user_id
-    )
-
-
-@router.delete(
-    "/{set_id}"
-)
-def remove_set(
-    set_id: int,
-    db: Session = Depends(get_db)
-):
-
-    deleted = delete_set(
-        db,
-        set_id
-    )
-
-    if not deleted:
-
-        raise HTTPException(
-            status_code=404,
-            detail="Set not found"
-        )
-
-    return {
-        "message": "Set deleted successfully"
-    }
-
-
-@router.post(
-    "/generate-ai"
-)
-def ai_set(
-    request: SetGenerateRequest
-):
-
-    return generate_ai_set(request)
-
-
-@router.post(
-    "/generate-and-save"
-)
-def generate_and_save(
-    request: GenerateAndSaveRequest,
-
-    token: str = Depends(oauth2_scheme),
-
-    db: Session = Depends(get_db)
-):
-
-    # 1. Verify JWT
-
-    email = verify_token(token)
-
-    if not email:
-
-        raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Invalid or expired token"
-        )
-
-
-    # 2. Find authenticated user
-
-    user = (
-        db.query(User)
-        .filter(
-            User.email == email
-        )
-        .first()
-    )
-
-    if not user:
-
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail="User not found"
-        )
-
-
-    # 3. Get subscription
-
-    subscription = get_or_create_subscription(
-        db,
-        user.id
-    )
-
-
-    # 4. Check lifetime free limit
-
-    if not can_generate_set(subscription):
-
-        usage = get_usage_details(
-            subscription
-        )
-
-        raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN,
-            detail={
-                "message":
-                    "You have used your 1 lifetime free AI DJ Set.",
-
-                "upgrade_required": True,
-
-                "plan": subscription.plan,
-
-                "used": usage["used"],
-
-                "limit": usage["limit"],
-
-                "remaining": usage["remaining"],
-
-                "limit_type": usage["limit_type"]
-            }
-        )
-
-
+    item = db.query(Set).filter_by(id=set_id, user_id=user.id).with_for_update().first()
+    if not item:
+        raise HTTPException(404, "Set not found")
     try:
-
-        # 5. Generate using existing AI/Ollama flow
-
-        ai_result = generate_ai_set(
-            request
-        )
-
-
-        # 6. Save against JWT-authenticated user
-
-        saved_set = generate_and_save_set(
-            db,
-            request,
-            str(ai_result),
-            user.id
-        )
-
-
-        # 7. Increment free usage
-
-        increment_usage(
-            subscription
-        )
+        saved = json.loads(item.generated_set)
+        if not isinstance(saved, dict) or "version" not in saved:
+            raise ValueError
+    except (ValueError, TypeError):
+        raise HTTPException(422, "Legacy text sets are read-only.") from None
+    if saved["version"] != edit.version:
+        raise HTTPException(409, "This set changed. Reload before editing.")
+    if len(edit.tracks) != len(saved["tracks"]) or len(
+        {t.identity() for t in edit.tracks}
+    ) != len(edit.tracks):
+        raise HTTPException(422, "Keep the original track count and remove duplicates.")
+    saved.update(version=edit.version + 1, tracks=[t.model_dump() for t in edit.tracks])
+    item.generated_set = json.dumps(saved, ensure_ascii=False)
+    db.commit()
+    return saved
 
 
-        # 8. Commit save + usage together
+@router.post("/import/csv")
+def parse_csv(data: dict[str, str], user=Depends(current_user)):
+    import csv
+    import io
+    from app.schemas.set_schema import Track
 
-        db.commit()
-
-        db.refresh(saved_set)
-
-        db.refresh(subscription)
-
-
-    except HTTPException:
-
-        db.rollback()
-
-        raise
-
-
-    except Exception as error:
-
-        db.rollback()
-
+    raw = data.get("csv", "")
+    if len(raw) > 4000000:
+        raise HTTPException(413, "Use a smaller CSV file.")
+    rows = csv.DictReader(io.StringIO(raw.lstrip("\ufeff")), strict=True)
+    tracks = []
+    try:
+        for row in rows:
+            if len(tracks) >= 2000:
+                raise HTTPException(422, "Select up to 2,000 tracks.")
+            values = {k.strip().lower(): (v or "").strip() for k, v in row.items() if k}
+            tracks.append(
+                Track(
+                    title=values.get("title", ""),
+                    artist=values.get("artist", ""),
+                    remix=values.get("remix", ""),
+                    bpm=float(values["bpm"]) if values.get("bpm") else None,
+                    energy=int(values["energy"]) if values.get("energy") else None,
+                    key=values.get("key", ""),
+                    path=values.get("path", ""),
+                )
+            )
+    except (ValueError, csv.Error):
         raise HTTPException(
-            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail=(
-                f"AI set generation or save failed: "
-                f"{str(error)}"
+            422,
+            f"Check CSV line {rows.line_num}. Title and artist are required. BPM and energy must be numeric.",
+        ) from None
+    if not tracks:
+        raise HTTPException(422, "No rows found. Use the CSV template.")
+    return tracks
+
+
+from app.schemas.set_schema import Track, StrictModel
+from app.routers.pool import visible, DJ, DB
+from app.ai_engine.set_generator import batch, providers
+import httpx
+
+
+def identities(db, uid, sid):
+    previous = {}
+    for row in (
+        db.query(Set).filter(Set.user_id == uid, Set.id != sid).order_by(Set.id.desc())
+    ):
+        try:
+            for raw in json.loads(row.generated_set)["tracks"]:
+                previous.setdefault(Track.model_validate(raw).identity(), row.id)
+        except (ValueError, TypeError, KeyError):
+            continue
+    return previous
+
+
+@router.get("/{sid}/check")
+def check(sid: int, user: DJ, db: DB):
+    item = owned(db, user.id, sid)
+    try:
+        plan_data = json.loads(item.generated_set)
+        tracks = [Track.model_validate(t) for t in plan_data["tracks"]]
+    except (ValueError, TypeError, KeyError):
+        raise HTTPException(422, "Open a structured set to check tracks.") from None
+    previous = identities(db, user.id, sid)
+    matches = {}
+    for r in visible(db):
+        identity = Track(title=r.title, artist=r.artist, remix=r.remix).identity()
+        matches.setdefault(identity, []).append(dict(id=r.id, bpm=r.bpm, key=r.key))
+    return dict(
+        version=plan_data["version"],
+        rows=[
+            dict(
+                previous=previous.get(t.identity()),
+                matches=matches.get(t.identity(), []),
+            )
+            for t in tracks
+        ],
+    )
+
+
+class Replacement(StrictModel):
+    version: int
+    index: int
+
+
+@router.post("/{sid}/replace")
+def replace(sid: int, data: Replacement, user: DJ, db: DB):
+    uid = user.id
+    item = owned(db, uid, sid)
+    try:
+        saved = json.loads(item.generated_set)
+        tracks = [Track.model_validate(t) for t in saved["tracks"]]
+        source = saved["source"]
+    except (ValueError, TypeError, KeyError):
+        raise HTTPException(422, "Choose a structured AI set.") from None
+    if source not in providers() or not 0 <= data.index < len(tracks):
+        raise HTTPException(422, "Select a track from a configured AI model.")
+    initial = entitlement(db, uid)[1]
+    if not initial["remaining"]:
+        raise HTTPException(403, "No AI generations left.")
+    if saved["version"] != data.version:
+        raise HTTPException(409, "Reload the latest version.")
+    excluded = set(identities(db, uid, sid)) | {t.identity() for t in tracks}
+    target = tracks[data.index]
+    prompt = (
+        "Return JSON with tracks array of five real alternative songs. Each has title, artist, remix, bpm, key and energy 0 to 100. Match this context and avoid listed titles. "
+        + json.dumps(
+            dict(
+                genre=item.genre,
+                event=item.event_type,
+                bpm=target.bpm,
+                key=target.key,
+                energy=target.energy,
+                avoid=[t.title for t in tracks][:100],
             )
         )
-
-
-    usage = get_usage_details(
-        subscription
     )
-
-
-    return {
-
-        "set_id": saved_set.id,
-
-        "message":
-            "AI Set Generated And Saved",
-
-        "generated_set": ai_result,
-
-        "subscription": {
-
-            "plan": usage["plan"],
-
-            "used": usage["used"],
-
-            "limit": usage["limit"],
-
-            "remaining": usage["remaining"],
-
-            "limit_type": usage["limit_type"]
-
-        }
-
-    }
+    db.rollback()
+    try:
+        candidates = batch(source, prompt, 120)
+    except (
+        httpx.HTTPError,
+        ValueError,
+        KeyError,
+        IndexError,
+        TypeError,
+        AttributeError,
+    ):
+        candidates = []
+    for raw in candidates:
+        try:
+            candidate = Track.model_validate(raw)
+        except ValueError:
+            continue
+        if candidate.identity() not in excluded:
+            break
+    else:
+        raise HTTPException(503, "No new alternative found. No generation used.")
+    candidate.path = ""
+    db.query(User).filter_by(id=uid).with_for_update().one()
+    sub, usage = entitlement(db, uid)
+    latest = db.query(Set).filter_by(id=sid, user_id=uid).with_for_update().first()
+    if (
+        not latest
+        or usage["period"] != initial["period"]
+        or not usage["remaining"]
+        or json.loads(latest.generated_set)["version"] != data.version
+    ):
+        raise HTTPException(409, "Your plan or set changed. Reload before replacing.")
+    saved["tracks"][data.index] = candidate.model_dump()
+    saved["version"] += 1
+    latest.generated_set = json.dumps(saved, ensure_ascii=False)
+    if isinstance(sub, Pass):
+        sub.used += 1
+    else:
+        sub.sets_used += 1
+    db.commit()
+    return saved

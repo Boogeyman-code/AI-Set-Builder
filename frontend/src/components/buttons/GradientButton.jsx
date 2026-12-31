@@ -1,53 +1,39 @@
 import Button from "@mui/material/Button";
 
 export default function GradientButton({
+  children,
 
-    children,
-
-    ...props
-
+  ...props
 }) {
+  return (
+    <Button
+      fullWidth
 
-    return (
+      size="large"
 
-        <Button
+      {...props}
 
-            fullWidth
+      sx={{
+        color: "white",
+        background: "linear-gradient(90deg,#7C3AED,#06B6D4)",
 
-            size="large"
+        borderRadius: 4,
 
-            {...props}
+        py: 2,
 
-            sx={{
+        fontWeight: "bold",
 
-                background:
-                    "linear-gradient(90deg,#7C3AED,#06B6D4)",
+        textTransform: "none",
 
-                borderRadius:4,
+        fontSize: 16,
 
-                py:2,
-
-                fontWeight:"bold",
-
-                textTransform:"none",
-
-                fontSize:16,
-
-                "&:hover":{
-
-                    background:
-                    "linear-gradient(90deg,#6D28D9,#0891B2)"
-
-                }
-
-            }}
-
-        >
-
-            {children}
-
-        </Button>
-
-    );
-
+        "&:hover": {
+          color: "white",
+          background: "linear-gradient(90deg,#6D28D9,#0891B2)",
+        },
+      }}
+    >
+      {children}
+    </Button>
+  );
 }
