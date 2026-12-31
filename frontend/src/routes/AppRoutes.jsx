@@ -1,53 +1,71 @@
-import { BrowserRouter, Routes, Route } from "react-router-dom";
-
+import {
+  createBrowserRouter,
+  RouterProvider,
+  redirect,
+  Link,
+  useRouteError,
+} from "react-router-dom";
 import Login from "../pages/Login";
 import Register from "../pages/Register";
-import Dashboard from "../pages/Dashboard";
-import CreateSet from "../pages/CreateSet";
-import MyLibrary from "../pages/MyLibrary";
-import Profile from "../pages/Profile";
-import Subscription from "../pages/subscription";
-import Settings from "../pages/Settings";
+import DashboardLayout from "../layouts/DashboardLayout";
+import api from "../services/api";
 
-import ProtectedRoute from "../components/routes/ProtectedRoute";
-
+function Failure() {
+  const error = useRouteError();
+  return (
+    <main style={{ padding: 36 }}>
+      <h1>Unable to open page</h1>
+      <p role="alert">
+        {error.status === 404
+          ? "Page not found"
+          : error.message || "Please try again."}
+      </p>
+      <Link style={{ color: "#67e8f9" }} to="/dashboard">
+        Dashboard
+      </Link>{" "}
+      ·{" "}
+      <Link style={{ color: "#67e8f9" }} to="/">
+        Sign in
+      </Link>
+    </main>
+  );
+}
+const page = (path, load, url) => ({
+  path,
+  lazy: async () => ({ Component: (await load()).default }),
+  loader: async ({ params }) => {
+    if (!sessionStorage.getItem("token")) return redirect("/");
+    return url ? api.get(typeof url === "function" ? url(params) : url) : null;
+  },
+});
+const router = createBrowserRouter([
+  { path: "/", Component: Login },
+  { path: "/login", loader: () => redirect("/") },
+  { path: "/register", Component: Register },
+  {
+    Component: DashboardLayout,
+    errorElement: <Failure />,
+    children: [
+      page("/dashboard", () => import("../pages/Dashboard"), "/dashboard/"),
+      page("/create-set", () => import("../pages/CreateSet"), "/dashboard/"),
+      page("/library", () => import("../pages/MyLibrary"), "/sets/"),
+      page(
+        "/library/:id",
+        () => import("../pages/GeneratedSet"),
+        (p) => "/sets/" + Number(p.id),
+      ),
+      page("/profile", () => import("../pages/Profile"), "/users/me"),
+      page("/settings", () => import("../pages/Settings")),
+      page(
+        "/subscription",
+        () => import("../pages/subscription"),
+        "/payments/plans",
+      ),
+      { path: "/pricing", loader: () => redirect("/subscription") },
+      { path: "*", Component: Failure },
+    ],
+  },
+]);
 export default function AppRoutes() {
-
-    return (
-        <BrowserRouter>
-            <Routes>
-
-                <Route path="/" element={<Login />} />
-
-                <Route path="/register" element={<Register />} />
-
-                <Route path="/dashboard" element={
-                    <ProtectedRoute><Dashboard /></ProtectedRoute>
-                } />
-
-                <Route path="/create-set" element={
-                    <ProtectedRoute><CreateSet /></ProtectedRoute>
-                } />
-
-                <Route path="/library" element={
-                    <ProtectedRoute><MyLibrary /></ProtectedRoute>
-                } />
-
-                <Route path="/profile" element={
-                    <ProtectedRoute><Profile /></ProtectedRoute>
-                } />
-
-                <Route path="/pricing" element={
-                    <ProtectedRoute><Subscription/></ProtectedRoute>
-                } />
-                <Route path="/subscription" element={
-                    <ProtectedRoute><Subscription/></ProtectedRoute>
-                } />
-                <Route path="/settings" element={
-                    <ProtectedRoute><Settings/></ProtectedRoute>
-                } />
-
-            </Routes>
-        </BrowserRouter>
-    );
+  return <RouterProvider router={router} />;
 }

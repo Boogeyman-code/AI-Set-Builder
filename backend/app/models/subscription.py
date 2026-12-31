@@ -1,11 +1,10 @@
 from sqlalchemy import Column, Integer, String, DateTime, ForeignKey
-from datetime import datetime
+from datetime import datetime, UTC
 
 from app.database.db import Base
 
 
 class Subscription(Base):
-
     __tablename__ = "subscriptions"
 
     id = Column(Integer, primary_key=True, index=True)
@@ -16,12 +15,14 @@ class Subscription(Base):
 
     status = Column(String, default="Active")
 
-    monthly_limit = Column(Integer, default=3)
+    monthly_limit = Column(Integer, default=1)
 
     sets_used = Column(Integer, default=0)
 
     payment_id = Column(String, nullable=True)
 
-    start_date = Column(DateTime, default=datetime.utcnow)
+    start_date = Column(
+        DateTime, default=lambda: datetime.now(UTC).replace(tzinfo=None)
+    )
 
     renewal_date = Column(DateTime, nullable=True)

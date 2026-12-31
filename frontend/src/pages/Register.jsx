@@ -2,234 +2,165 @@ import { useState } from "react";
 import { useNavigate, Link } from "react-router-dom";
 
 import {
-    Box,
-    Paper,
-    Typography,
-    TextField,
-    Button,
-    Alert
+  Box,
+  Paper,
+  Typography,
+  TextField,
+  Button,
+  Alert,
 } from "@mui/material";
 
-import { registerUser } from "../services/authService";
+import api from "../services/api";
 
 export default function Register() {
+  const navigate = useNavigate();
 
-    const navigate = useNavigate();
+  const [formData, setFormData] = useState({
+    name: "",
 
-    const [formData, setFormData] = useState({
+    email: "",
 
-        name: "",
+    password: "",
+  });
 
-        email: "",
+  const [error, setError] = useState("");
 
-        password: ""
+  const [loading, setLoading] = useState(false);
 
+  const handleChange = (e) => {
+    setFormData({
+      ...formData,
+
+      [e.target.name]: e.target.value,
     });
+  };
 
-    const [error, setError] = useState("");
+  const handleSubmit = async (e) => {
+    e.preventDefault();
 
-    const [loading, setLoading] = useState(false);
+    try {
+      setLoading(true);
 
-    const handleChange = (e) => {
+      setError("");
 
-        setFormData({
+      await api.post("/auth/register", formData);
 
-            ...formData,
+      navigate("/");
+    } catch (err) {
+      setError(err.message || "Registration Failed");
+    } finally {
+      setLoading(false);
+    }
+  };
 
-            [e.target.name]: e.target.value
+  return (
+    <Box
+      sx={{
+        display: "flex",
+        justifyContent: "center",
+        alignItems: "center",
+        minHeight: "100vh",
+      }}
+    >
+      <Paper
+        elevation={5}
 
-        });
+        sx={{
+          width: "min(420px,94vw)",
 
-    };
+          p: 5,
 
-    const handleSubmit = async (e) => {
+          borderRadius: 4,
+        }}
+      >
+        <Typography
+          variant="h4"
+          sx={{ textAlign: "center" }}
+          mb={4}
+          fontWeight="bold"
+        >
+          🎧 Create Account
+        </Typography>
 
-        e.preventDefault();
+        {error && (
+          <Alert
+            severity="error"
 
-        try {
+            sx={{ mb: 2 }}
+          >
+            {error}
+          </Alert>
+        )}
 
-            setLoading(true);
+        <form onSubmit={handleSubmit}>
+          <TextField
+            fullWidth
 
-            setError("");
+            label="Full Name"
 
-            await registerUser(formData);
+            name="name"
 
-            alert("Registration Successful");
+            margin="normal"
 
-            navigate("/");
+            value={formData.name}
 
-        }
+            onChange={handleChange}
+          />
 
-        catch (err) {
+          <TextField
+            fullWidth
 
-            setError(
+            label="Email"
 
-                err.response?.data?.detail ||
+            name="email"
 
-                "Registration Failed"
+            margin="normal"
 
-            );
+            value={formData.email}
 
-        }
+            onChange={handleChange}
+          />
 
-        finally {
+          <TextField
+            fullWidth
 
-            setLoading(false);
+            type="password"
 
-        }
+            label="Password"
 
-    };
+            name="password"
+            helperText="Use at least 12 characters, up to 72 bytes."
 
-    return (
+            margin="normal"
 
-        <Box sx={{ display: "flex", justifyContent: "center", alignItems: "center", minHeight: "100vh" }}>
+            value={formData.password}
 
-            <Paper
+            onChange={handleChange}
+          />
 
-                elevation={5}
+          <Button
+            fullWidth
 
-                sx={{
+            type="submit"
 
-                    width:420,
+            variant="contained"
 
-                    p:5,
+            sx={{
+              mt: 3,
 
-                    borderRadius:4
+              py: 1.5,
+            }}
 
-                }}
+            disabled={loading}
+          >
+            {loading ? "Creating Account..." : "Register"}
+          </Button>
+        </form>
 
-            >
-
-                <Typography variant="h4" sx={{ textAlign: "center" }} mb={4} fontWeight="bold">
-
-                    🎧 Create Account
-
-                </Typography>
-
-                {
-
-                    error &&
-
-                    <Alert
-
-                        severity="error"
-
-                        sx={{mb:2}}
-
-                    >
-
-                        {error}
-
-                    </Alert>
-
-                }
-
-                <form onSubmit={handleSubmit}>
-
-                    <TextField
-
-                        fullWidth
-
-                        label="Full Name"
-
-                        name="name"
-
-                        margin="normal"
-
-                        value={formData.name}
-
-                        onChange={handleChange}
-
-                    />
-
-                    <TextField
-
-                        fullWidth
-
-                        label="Email"
-
-                        name="email"
-
-                        margin="normal"
-
-                        value={formData.email}
-
-                        onChange={handleChange}
-
-                    />
-
-                    <TextField
-
-                        fullWidth
-
-                        type="password"
-
-                        label="Password"
-
-                        name="password"
-
-                        margin="normal"
-
-                        value={formData.password}
-
-                        onChange={handleChange}
-
-                    />
-
-                    <Button
-
-                        fullWidth
-
-                        type="submit"
-
-                        variant="contained"
-
-                        sx={{
-
-                            mt:3,
-
-                            py:1.5
-
-                        }}
-
-                        disabled={loading}
-
-                    >
-
-                        {
-
-                            loading ?
-
-                            "Creating Account..."
-
-                            :
-
-                            "Register"
-
-                        }
-
-                    </Button>
-
-                </form>
-
-                <Typography mt={3} sx={{ textAlign: "center" }}>
-
-                    Already have an account?
-
-                    {" "}
-
-                    <Link to="/">
-
-                        Login
-
-                    </Link>
-
-                </Typography>
-
-            </Paper>
-
-        </Box>
-
-    );
-
+        <Typography mt={3} sx={{ textAlign: "center" }}>
+          Already have an account? <Link to="/">Login</Link>
+        </Typography>
+      </Paper>
+    </Box>
+  );
 }

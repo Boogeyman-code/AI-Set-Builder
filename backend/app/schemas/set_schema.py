@@ -1,55 +1,15 @@
-from pydantic import BaseModel, ConfigDict
-
-class SetGenerateRequest(BaseModel):
-
-    event_type: str
-    genre: str
-    duration: str
-    crowd_type: str
-
-    model_config = ConfigDict(populate_by_name=True)
-
-
-class SetGenerateResponse(BaseModel):
-
-    opening: list[str]
-    warmup: list[str]
-    peak_hour: list[str]
-    closing: list[str]
-
-class SaveSetRequest(BaseModel):
-
-    user_id: int
-    event_type: str
-    genre: str
-    duration: str
-    crowd_type: str
-    generated_set: str
-
-
-class SaveSetResponse(BaseModel):
-
-    id: int
-    message: str
-
-class SetResponse(BaseModel):
-
-    id: int
-    user_id: int
-    event_type: str
-    genre: str
-    duration: str
-    crowd_type: str
-    generated_set: str
-
-    class Config:
-        from_attributes = True
+from typing import Literal
+from pydantic import BaseModel, ConfigDict, Field
 
 
 class GenerateAndSaveRequest(BaseModel):
-
-    
-    event_type: str
-    genre: str
-    duration: str
-    crowd_type: str
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True, strict=True)
+    event_type: str = Field(min_length=1, max_length=80)
+    genre: str = Field(min_length=1, max_length=80)
+    duration: Literal[
+        "30 Minutes", "1 Hour", "2 Hours", "3 Hours", "4 Hours", "6 Hours"
+    ]
+    crowd_type: str = Field(min_length=1, max_length=80)
+    mood: str = Field(default="", max_length=80)
+    energy: int = Field(default=70, ge=0, le=100)
+    notes: str = Field(default="", max_length=500)

@@ -1,46 +1,28 @@
-from fastapi import APIRouter
-from fastapi import Depends
-
+from fastapi import APIRouter, Depends
 from sqlalchemy.orm import Session
-from sqlalchemy import func
-
 from app.database.db import get_db
-
 from app.models.set import Set
-from app.models.user import User
-
-router = APIRouter(
-    prefix="/dashboard",
-    tags=["Dashboard"]
+from app.auth.jwt_handler import current_user
+from app.services.subscription_service import (
+    get_or_create_subscription,
+    get_usage_details,
+    can_generate_set,
 )
+
+router = APIRouter(prefix="/dashboard")
 
 
 @router.get("/")
-def get_dashboard(
-    db: Session = Depends(get_db)
-):
-
-    total_sets = db.query(func.count(Set.id)).scalar()
-
-    recent_sets = (
-        db.query(Set)
-        .order_by(Set.id.desc())
-        .limit(5)
-        .all()
+def dashboard(user=Depends(current_user), db: Session = Depends(get_db)):
+    items = db.query(Set).filter_by(user_id=user.id)
+    sub = get_or_create_subscription(db, user.id)
+    return dict(
+        name=user.name,
+        total_sets=items.count(),
+        usage=get_usage_details(sub),
+        available=can_generate_set(sub),
+        recent_sets=[
+            dict(id=s.id, event_type=s.event_type, genre=s.genre, duration=s.duration)
+            for s in items.order_by(Set.id.desc()).limit(5)
+        ],
     )
-
-    return {
-        "total_sets": total_sets,
-        "saved_sets": total_sets,
-        "subscription": "Free",
-        "ai_usage_today": total_sets,
-        "recent_sets": [
-            {
-                "id": s.id,
-                "event_type": s.event_type,
-                "genre": s.genre,
-                "duration": s.duration
-            }
-            for s in recent_sets
-        ]
-    }
