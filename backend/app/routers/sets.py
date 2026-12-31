@@ -1,3 +1,6 @@
+import json
+from app.schemas.set_schema import Edit
+from app.services.planner import plan
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session
 from app.database.db import get_db
@@ -25,7 +28,20 @@ def library(
 ):
     if user_id is not None and user_id != user.id:
         raise HTTPException(404, "Library not found")
-    return db.query(Set).filter_by(user_id=user.id).order_by(Set.id.desc()).all()
+    return [
+        dict(
+            id=s.id,
+            event_type=s.event_type,
+            genre=s.genre,
+            duration=s.duration,
+            crowd_type=s.crowd_type,
+        )
+        for s in db.query(
+            Set.id, Set.event_type, Set.genre, Set.duration, Set.crowd_type
+        )
+        .filter(Set.user_id == user.id)
+        .order_by(Set.id.desc())
+    ]
 
 
 def owned(db, uid, sid):
@@ -52,25 +68,92 @@ def generate(
     user=Depends(current_user),
     db: Session = Depends(get_db),
 ):
-    # Serialize concurrent generation for this account on PostgreSQL.
-    db.query(User).filter_by(id=user.id).with_for_update(nowait=True).one()
-    sub = get_or_create_subscription(db, user.id)
-    if not can_generate_set(sub):
-        raise HTTPException(
-            403,
-            "No generations remaining on this plan. Your library is still available.",
-        )
-    result = generate_dj_set(data)
+    uid = user.id
+    ai = data.source != "catalogue"
+    if ai:
+        if not can_generate_set(get_or_create_subscription(db, uid)):
+            raise HTTPException(
+                403, "AI allowance exhausted. You can still import a catalogue."
+            )
+        db.rollback()
+    tracks = generate_dj_set(data) if ai else data.tracks
+    result = json.dumps(plan(data, tracks), ensure_ascii=False)
+    # Keep network calls outside the database transaction and recheck before charging.
+    db.query(User).filter_by(id=uid).with_for_update().one()
+    sub = get_or_create_subscription(db, uid)
+    if ai and not can_generate_set(sub):
+        raise HTTPException(403, "Allowance already used. Check your library.")
     item = Set(
-        user_id=user.id,
+        user_id=uid,
         generated_set=result,
         **data.model_dump(include={"event_type", "genre", "duration", "crowd_type"}),
     )
     db.add(item)
-    increment_usage(sub)
+    if ai:
+        increment_usage(sub)
     db.flush()
-    response = dict(
-        set_id=item.id, generated_set=result, subscription=get_usage_details(sub)
-    )
+    response = dict(set_id=item.id, subscription=get_usage_details(sub))
     db.commit()
     return response
+
+
+@router.put("/{set_id}")
+def update(
+    set_id: int, edit: Edit, user=Depends(current_user), db: Session = Depends(get_db)
+):
+    item = db.query(Set).filter_by(id=set_id, user_id=user.id).with_for_update().first()
+    if not item:
+        raise HTTPException(404, "Set not found")
+    try:
+        saved = json.loads(item.generated_set)
+        if not isinstance(saved, dict) or "version" not in saved:
+            raise ValueError
+    except (ValueError, TypeError):
+        raise HTTPException(422, "Legacy text sets are read-only.") from None
+    if saved["version"] != edit.version:
+        raise HTTPException(409, "This set changed. Reload before editing.")
+    if len(edit.tracks) != len(saved["tracks"]) or len(
+        {t.identity() for t in edit.tracks}
+    ) != len(edit.tracks):
+        raise HTTPException(422, "Keep the original track count and remove duplicates.")
+    saved.update(version=edit.version + 1, tracks=[t.model_dump() for t in edit.tracks])
+    item.generated_set = json.dumps(saved, ensure_ascii=False)
+    db.commit()
+    return saved
+
+
+@router.post("/import/csv")
+def parse_csv(data: dict[str, str], user=Depends(current_user)):
+    import csv
+    import io
+    from app.schemas.set_schema import Track
+
+    raw = data.get("csv", "")
+    if len(raw) > 4000000:
+        raise HTTPException(413, "Use a smaller CSV file.")
+    rows = csv.DictReader(io.StringIO(raw.lstrip("\ufeff")), strict=True)
+    tracks = []
+    try:
+        for row in rows:
+            if len(tracks) >= 2000:
+                raise HTTPException(422, "Select up to 2,000 tracks.")
+            values = {k.strip().lower(): (v or "").strip() for k, v in row.items() if k}
+            tracks.append(
+                Track(
+                    title=values.get("title", ""),
+                    artist=values.get("artist", ""),
+                    remix=values.get("remix", ""),
+                    bpm=float(values["bpm"]) if values.get("bpm") else None,
+                    energy=int(values["energy"]) if values.get("energy") else None,
+                    key=values.get("key", ""),
+                    path=values.get("path", ""),
+                )
+            )
+    except (ValueError, csv.Error):
+        raise HTTPException(
+            422,
+            f"Check CSV line {rows.line_num}. Title and artist are required. BPM and energy must be numeric.",
+        ) from None
+    if not tracks:
+        raise HTTPException(422, "No rows found. Use the CSV template.")
+    return tracks

@@ -15,7 +15,7 @@ export default function Dashboard() {
         {Object.entries({
           "Saved sets": total_sets,
           "Your plan": usage.plan,
-          "Generations left": !available
+          "AI generations left": !available
             ? 0
             : usage.remaining < 0
               ? "Unlimited"

@@ -89,3 +89,95 @@ pre {
     margin-bottom: 18px;
   }
 }
+.forecast {
+  padding: 18px;
+  background: linear-gradient(115deg, #322255, #113748);
+  border: 1px solid #475569;
+  border-radius: 16px;
+}
+.energy {
+  display: flex;
+  align-items: end;
+  gap: 2px;
+  height: 62px;
+  margin-top: 16px;
+}
+.energy span {
+  flex: 1;
+  background: linear-gradient(#5eead4, #8b5cf6);
+  border-radius: 3px;
+}
+.track {
+  padding: 18px 0;
+  border-bottom: 1px solid #334155;
+  break-inside: avoid;
+}
+.track small {
+  color: #5eead4;
+  font-variant-numeric: tabular-nums;
+}
+.track h3 {
+  margin: 6px 0;
+}
+.track p {
+  color: #cbd5e1;
+  font-size: 14px;
+}
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin: 12px 0;
+}
+.actions button,
+.actions select {
+  max-width: 100%;
+  background: #1e293b;
+  color: #e2e8f0;
+  padding: 10px;
+  border-radius: 10px;
+  border: 1px solid #475569;
+  cursor: pointer;
+}
+.actions button:hover {
+  background: #4338ca;
+}
+.actions button:disabled {
+  opacity: 0.45;
+}
+.actions a {
+  font-size: 13px;
+}
+.controls input,
+audio,
+input[type="file"] {
+  max-width: 100%;
+}
+summary {
+  cursor: pointer;
+}
+@media print {
+  header,
+  nav,
+  .controls {
+    display: none !important;
+  }
+  body,
+  .shell,
+  .forecast,
+  .track small,
+  .track p {
+    background: white !important;
+    color: black !important;
+  }
+  .shell {
+    padding: 0;
+  }
+  .energy {
+    display: none;
+  }
+  h2 {
+    break-after: avoid;
+  }
+}

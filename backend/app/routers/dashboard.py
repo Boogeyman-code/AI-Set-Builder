@@ -1,3 +1,4 @@
+from app.ai_engine.set_generator import providers
 from fastapi import APIRouter, Depends
 from sqlalchemy.orm import Session
 from app.database.db import get_db
@@ -14,10 +15,13 @@ router = APIRouter(prefix="/dashboard")
 
 @router.get("/")
 def dashboard(user=Depends(current_user), db: Session = Depends(get_db)):
-    items = db.query(Set).filter_by(user_id=user.id)
+    items = db.query(Set.id, Set.genre, Set.event_type, Set.duration).filter_by(
+        user_id=user.id
+    )
     sub = get_or_create_subscription(db, user.id)
     return dict(
         name=user.name,
+        providers=providers(),
         total_sets=items.count(),
         usage=get_usage_details(sub),
         available=can_generate_set(sub),

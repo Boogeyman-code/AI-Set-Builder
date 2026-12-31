@@ -1,3 +1,4 @@
+import { readCatalogue } from "../../services/catalogue";
 import { useState } from "react";
 
 import {
@@ -11,7 +12,7 @@ import {
 
 import GradientButton from "../buttons/GradientButton";
 
-export default function AISetForm({ onGenerate, loading }) {
+export default function AISetForm({ onGenerate, loading, account }) {
   const [formData, setFormData] = useState({
     event_type: "",
     genre: "",
@@ -20,6 +21,11 @@ export default function AISetForm({ onGenerate, loading }) {
     mood: "",
     energy: 70,
     notes: "",
+    style: "Standard",
+    rate: 25,
+    reserves: true,
+    source: account.available ? "ollama" : "catalogue",
+    tracks: [],
   });
 
   const handleChange = (e) => {
@@ -30,7 +36,36 @@ export default function AISetForm({ onGenerate, loading }) {
     });
   };
 
+  const [importError, setImportError] = useState("");
+  const [reading, setReading] = useState(false);
+  const rates = { Standard: 25, Club: 30, Festival: 35, Quick: 40, Rapid: 50 };
+  const rate = rates[formData.style] ?? Number(formData.rate);
+  const minutes =
+    formData.duration === "30 Minutes"
+      ? 30
+      : parseInt(formData.duration) * 60 || 0;
+  const count = Math.ceil((minutes * rate) / 60);
+  const backup = formData.reserves ? Math.ceil(count / 5) : 0;
+  const imported = formData.source === "catalogue";
+  async function upload(e) {
+    setReading(true);
+    setImportError("");
+    try {
+      const tracks = await readCatalogue(e.target.files[0]);
+      setFormData((prev) => ({ ...prev, tracks }));
+    } catch (err) {
+      setImportError(err.message);
+      setFormData((prev) => ({ ...prev, tracks: [] }));
+    } finally {
+      setReading(false);
+    }
+  }
   const isFormValid =
+    !reading &&
+    Number.isInteger(rate) &&
+    rate >= 25 &&
+    rate <= 60 &&
+    (!imported || formData.tracks.length >= count + backup) &&
     formData.event_type &&
     formData.genre &&
     formData.duration &&
@@ -48,7 +83,57 @@ export default function AISetForm({ onGenerate, loading }) {
 
       <Divider sx={{ mb: 3 }} />
 
-      {/* Event Type */}
+      <TextField
+        select
+        fullWidth
+        name="source"
+        label="Track source"
+        value={formData.source}
+        onChange={handleChange}
+      >
+        <MenuItem value="catalogue">
+          My catalogue · CSV or Rekordbox XML
+        </MenuItem>
+        {account.available &&
+          account.providers.map((p) => (
+            <MenuItem key={p} value={p}>
+              {p.toUpperCase()} · AI suggestions
+            </MenuItem>
+          ))}
+      </TextField>
+      {imported ? (
+        <section>
+          <p>
+            Import a crate matching your event and genre. Sorting uses energy,
+            BPM and Camelot tags. Only track metadata and paths are saved.
+          </p>
+          <a
+            download="crate.csv"
+            href="data:text/csv,title%2Cartist%2Cremix%2Cbpm%2Ckey%2Cenergy%2Cpath%0A"
+          >
+            CSV template
+          </a>
+          <p>
+            <input
+              aria-label="Import tracks"
+              type="file"
+              accept=".csv,.xml"
+              disabled={reading || loading}
+              onChange={upload}
+            />
+          </p>
+          <p role="status">
+            {reading
+              ? "Reading catalogue…"
+              : importError || formData.tracks.length + " tracks loaded"}
+          </p>
+        </section>
+      ) : (
+        <p>
+          AI metadata is estimated. Verify titles and tags before performing.
+          Event details and notes go to the selected model.
+        </p>
+      )}
 
       <TextField
         select
@@ -119,12 +204,59 @@ export default function AISetForm({ onGenerate, loading }) {
 
         <MenuItem value="4 Hours">4 Hours</MenuItem>
 
+        <MenuItem value="5 Hours">5 Hours</MenuItem>
         <MenuItem value="6 Hours">6 Hours</MenuItem>
-
-        <MenuItem value="All Night">All Night</MenuItem>
       </TextField>
 
-      {/* Crowd */}
+      <TextField
+        select
+        fullWidth
+        margin="normal"
+        name="style"
+        label="Mixing style"
+        value={formData.style}
+        onChange={handleChange}
+      >
+        {Object.entries(rates).map(([k, v]) => (
+          <MenuItem key={k} value={k}>
+            {k} · {v} tracks/hour
+          </MenuItem>
+        ))}
+        <MenuItem value="Custom">Custom</MenuItem>
+      </TextField>
+      {formData.style === "Custom" && (
+        <TextField
+          fullWidth
+          name="rate"
+          label="Tracks per hour (25–60)"
+          type="number"
+          value={formData.rate}
+          onChange={handleChange}
+          margin="normal"
+        />
+      )}
+      <p>
+        <label>
+          <input
+            type="checkbox"
+            checked={formData.reserves}
+            onChange={(e) =>
+              setFormData({ ...formData, reserves: e.target.checked })
+            }
+          />{" "}
+          Include 20% backup tracks
+        </label>
+      </p>
+      {minutes > 0 && rate >= 25 && rate <= 60 && (
+        <div className="forecast">
+          <strong>
+            {count} main + {backup} backup
+          </strong>{" "}
+          · {count + backup} total
+          <br />
+          {Math.round((minutes * 60) / count)} seconds per track on average
+        </div>
+      )}
 
       <TextField
         select
@@ -228,9 +360,19 @@ export default function AISetForm({ onGenerate, loading }) {
 
         disabled={!isFormValid || loading}
 
-        onClick={() => onGenerate(formData)}
+        onClick={() =>
+          onGenerate({
+            ...formData,
+            rate,
+            tracks: imported ? formData.tracks : [],
+          })
+        }
       >
-        {loading ? "🤖 Building Your DJ Set..." : "🚀 Generate AI DJ Set"}
+        {loading
+          ? "Building your set… Keep this page open."
+          : imported
+            ? "Build from catalogue"
+            : "Generate AI DJ Set"}
       </GradientButton>
     </Box>
   );

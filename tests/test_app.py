@@ -1,3 +1,4 @@
+import json
 import os
 import secrets
 import tempfile
@@ -64,7 +65,12 @@ def test_set_flow(monkeypatch):
         lambda url, **kw: httpx.Response(
             200,
             request=httpx.Request("POST", url),
-            json=dict(done=True, response="Preview"),
+            json=dict(
+                done=True,
+                response=json.dumps(
+                    {"tracks": [{"artist": "demo", "title": str(i)} for i in range(30)]}
+                ),
+            ),
         ),
     )
     result = client.post(path, headers=headers, json=body)
@@ -72,7 +78,104 @@ def test_set_flow(monkeypatch):
     assert client.get("/dashboard/", headers=headers).json()["usage"]["remaining"] == 0
     assert len(client.get("/sets/", headers=headers).json()) == 1
     detail = "/sets/" + str(result.json()["set_id"])
-    assert client.get(detail, headers=headers).json()["generated_set"] == "Preview"
+    assert (
+        len(
+            json.loads(client.get(detail, headers=headers).json()["generated_set"])[
+                "tracks"
+            ]
+        )
+        == 30
+    )
     assert client.delete(detail, headers=headers).status_code == 204
     assert client.get("/dashboard/", headers=headers).json()["total_sets"] == 0
     assert client.post("/users/logout", headers=headers).status_code == 204
+
+
+def test_counts():
+    from app.schemas.set_schema import GenerateAndSaveRequest
+
+    for duration, count in [
+        ("30 Minutes", 13),
+        ("1 Hour", 25),
+        ("2 Hours", 50),
+        ("3 Hours", 75),
+        ("4 Hours", 100),
+        ("5 Hours", 125),
+        ("6 Hours", 150),
+    ]:
+        data = GenerateAndSaveRequest(
+            duration=duration, event_type="Festival", genre="EDM", crowd_type="Mixed"
+        )
+        assert data.count == count
+        assert data.total == count + (count + 4) // 5
+
+
+def test_catalogue():
+    headers = login("catalogue")
+    csv = "title,artist,bpm,key\n" + "".join(
+        f'"Title, {i}",DJ,123,8A\n' for i in range(36)
+    )
+    tracks = client.post("/sets/import/csv", headers=headers, json={"csv": csv}).json()
+    data = dict(
+        event_type="Festival",
+        genre="EDM",
+        duration="1 Hour",
+        style="Club",
+        crowd_type="Mixed",
+        source="catalogue",
+        tracks=tracks,
+    )
+    path = "/sets/generate-and-save"
+    assert (
+        client.post(
+            path, headers=headers, json={**data, "tracks": tracks[:35]}
+        ).status_code
+        == 422
+    )
+    sid = client.post(path, headers=headers, json=data).json()["set_id"]
+    route = f"/sets/{sid}"
+    plan = json.loads(client.get(route, headers=headers).json()["generated_set"])
+    assert plan["count"] == 30 and len(plan["tracks"]) == 36
+    change = dict(version=1, tracks=tracks[::-1])
+    assert client.put(route, headers=headers, json=change).json()["version"] == 2
+    assert client.put(route, headers=headers, json=change).status_code == 409
+    assert client.get("/dashboard/", headers=headers).json()["usage"]["remaining"] == 1
+
+
+def test_batched(monkeypatch):
+    from app.schemas.set_schema import GenerateAndSaveRequest
+    from itertools import count
+
+    seq = count()
+
+    def batch(*args):
+        return [dict(title=str(next(seq)), artist="DJ") for _ in range(25)]
+
+    monkeypatch.setattr(set_generator, "batch", batch)
+    data = GenerateAndSaveRequest(
+        duration="6 Hours",
+        style="Custom",
+        rate=60,
+        event_type="Festival",
+        genre="EDM",
+        crowd_type="Mixed",
+    )
+    assert len(set_generator.generate_dj_set(data)) == 432
+    data.reserves = False
+    assert len(set_generator.generate_dj_set(data)) == 360
+
+
+def test_provider_shapes(monkeypatch):
+    encoded = json.dumps({"tracks": [{"title": "Example", "artist": "Artist"}]})
+    for source, body in [
+        ("gemini", {"candidates": [{"content": {"parts": [{"text": encoded}]}}]}),
+        ("openai", {"choices": [{"message": {"content": encoded}}]}),
+        ("claude", {"content": [{"text": encoded}]}),
+        ("ollama", {"done": True, "response": encoded}),
+    ]:
+
+        def reply(url, **kwargs):
+            return httpx.Response(200, request=httpx.Request("POST", url), json=body)
+
+        monkeypatch.setattr(set_generator.httpx, "post", reply)
+        assert set_generator.batch(source, "test", 1)[0]["artist"] == "Artist"
