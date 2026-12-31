@@ -40,12 +40,24 @@ const page = (path, load, url) => ({
 });
 const router = createBrowserRouter([
   { path: "/", Component: Login },
+  {
+    path: "/access",
+    lazy: async () => ({
+      Component: (await import("../pages/Access")).default,
+    }),
+  },
   { path: "/login", loader: () => redirect("/") },
   { path: "/register", Component: Register },
   {
     Component: DashboardLayout,
+    loader: () =>
+      sessionStorage.getItem("token") ? api.get("/dashboard/") : redirect("/"),
     errorElement: <Failure />,
     children: [
+      page("/pool", () => import("../pages/Pool"), "/pool/"),
+      page("/producer", () => import("../pages/Studio"), "/pool/studio"),
+      page("/feedback", () => import("../pages/Feedback"), "/feedback"),
+      page("/admin", () => import("../pages/Admin"), "/admin"),
       page("/dashboard", () => import("../pages/Dashboard"), "/dashboard/"),
       page("/create-set", () => import("../pages/CreateSet"), "/dashboard/"),
       page("/library", () => import("../pages/MyLibrary"), "/sets/"),

@@ -7,6 +7,12 @@ directory = tempfile.TemporaryDirectory()
 os.environ["DATABASE_URL"] = "sqlite:///" + directory.name + "/app.db"
 os.environ["JWT_SECRET"] = secrets.token_urlsafe(48)
 
+os.environ["PRIVATE_DIR"] = directory.name
+os.environ["SMTP_HOST"] = ""
+os.environ["WEB_ORIGIN"] = "http://localhost:5173"
+from email import policy
+from email.parser import BytesParser
+from pathlib import Path
 from fastapi.testclient import TestClient
 from app.main import app
 from app.database.db import Base, engine
@@ -17,11 +23,25 @@ Base.metadata.create_all(engine)
 client = TestClient(app)
 
 
+def token_for(email, purpose):
+    for file in Path(directory.name).glob("*.eml"):
+        msg = BytesParser(policy=policy.default).parsebytes(file.read_bytes())
+        if str(msg["To"]) == email and "#" + purpose + "/" in msg.get_content():
+            file.unlink()
+            return msg.get_content().split("#" + purpose + "/")[1].split()[0]
+    raise AssertionError("Missing email")
+
+
 def login(name):
     data = dict(email=name + "@example.com", password="long demo password")
     assert (
         client.post("/auth/register", json=dict(name=name, **data)).status_code == 200
     )
+    response = client.post(
+        "/auth/confirm",
+        json=dict(purpose="verify", token=token_for(data["email"], "verify")),
+    )
+    assert response.status_code == 200, response.text
     token = client.post("/auth/login", json=data).json()["access_token"]
     return {"Authorization": "Bearer " + token}
 
@@ -43,7 +63,13 @@ def test_account():
 
 
 def test_plans():
-    assert [p["price"] for p in client.get("/payments/plans").json()] == [0, 549, 4999]
+    assert [p["price"] for p in client.get("/payments/plans").json()] == [
+        0,
+        1199,
+        2399,
+        3499,
+        5499,
+    ]
 
 
 def test_set_flow(monkeypatch):
@@ -84,7 +110,7 @@ def test_set_flow(monkeypatch):
                 "tracks"
             ]
         )
-        == 30
+        == 25
     )
     assert client.delete(detail, headers=headers).status_code == 204
     assert client.get("/dashboard/", headers=headers).json()["total_sets"] == 0
@@ -112,6 +138,14 @@ def test_counts():
 
 def test_catalogue():
     headers = login("catalogue")
+    from app.database.db import SessionLocal
+    from app.services.subscription_service import grant
+
+    with SessionLocal() as db:
+        grant(
+            db, client.get("/users/me", headers=headers).json()["id"], "Starter", "test"
+        )
+        db.commit()
     csv = "title,artist,bpm,key\n" + "".join(
         f'"Title, {i}",DJ,123,8A\n' for i in range(36)
     )
@@ -139,7 +173,7 @@ def test_catalogue():
     change = dict(version=1, tracks=tracks[::-1])
     assert client.put(route, headers=headers, json=change).json()["version"] == 2
     assert client.put(route, headers=headers, json=change).status_code == 409
-    assert client.get("/dashboard/", headers=headers).json()["usage"]["remaining"] == 1
+    assert client.get("/dashboard/", headers=headers).json()["usage"]["remaining"] == 10
 
 
 def test_batched(monkeypatch):
@@ -179,3 +213,181 @@ def test_provider_shapes(monkeypatch):
 
         monkeypatch.setattr(set_generator.httpx, "post", reply)
         assert set_generator.batch(source, "test", 1)[0]["artist"] == "Artist"
+
+
+def make_admin(name):
+    from app.database.db import SessionLocal
+    from app.models.studio import Member
+
+    headers = login(name)
+    uid = client.get("/users/me", headers=headers).json()["id"]
+    with SessionLocal() as db:
+        db.get(Member, uid).admin = True
+        db.commit()
+    return headers
+
+
+def test_reset_invite_and_feedback():
+    admin = make_admin("organizer")
+    dj = login("guest")
+    email = "guest@example.com"
+    assert (
+        client.post(
+            "/admin/invite", headers=admin, json=dict(email=email, tier="Elite", days=5)
+        ).status_code
+        == 200
+    )
+    invite = token_for(email, "invite")
+    assert (
+        client.post(
+            "/auth/confirm", json=dict(purpose="invite", token=invite)
+        ).status_code
+        == 200
+    )
+    usage = client.get("/dashboard/", headers=dj).json()["usage"]
+    assert usage["limit"] == 50 and usage["credits"] == 40 and usage["beta"]
+    assert (
+        client.post(
+            "/feedback",
+            headers=dj,
+            json=dict(kind="Suggestion", rating=4, message="More genres please"),
+        ).status_code
+        == 200
+    )
+    fid = client.get("/admin", headers=admin).json()["feedback"][0]["id"]
+    assert client.put(
+        "/admin/feedback/" + str(fid), headers=admin, params={"state": "Resolved"}
+    ).is_success
+    assert client.get("/feedback", headers=dj).json()[0]["status"] == "Resolved"
+    client.post("/auth/request", json=dict(email=email, purpose="reset"))
+    token = token_for(email, "reset")
+    assert client.post(
+        "/auth/confirm",
+        json=dict(purpose="reset", token=token, password="new demo password"),
+    ).is_success
+    assert client.get("/users/me", headers=dj).status_code == 401
+    assert client.post(
+        "/auth/login", json=dict(email=email, password="new demo password")
+    ).is_success
+
+
+def upload_track(headers, title, price):
+    import wave, io
+
+    buf = io.BytesIO()
+    with wave.open(buf, "wb") as f:
+        f.setparams((1, 2, 16000, 0, "NONE", "not compressed"))
+        f.writeframes(bytes(32000))
+    data = dict(
+        title=title,
+        price=price,
+        bpm=123,
+        key="8A",
+        artist="DJ",
+        energy=80,
+        genre="House",
+        rights="Test audio created locally",
+        beta_allowed=True,
+    )
+    result = client.post(
+        "/pool/upload",
+        headers=headers,
+        data={"metadata": json.dumps(data)},
+        files={
+            "audio": ("demo.wav", buf.getvalue()),
+            "proof": ("rights.pdf", b"%PDF-1.4\n%%EOF"),
+        },
+    )
+    assert result.is_success, result.text
+    return result.json()["id"]
+
+
+def test_release_lifecycle():
+    import zipfile, io
+
+    admin = make_admin("manager")
+    producer = login("artist")
+    dj = login("listener")
+    uid = client.get("/users/me", headers=dj).json()["id"]
+    path = "/admin/member/" + str(uid)
+    assert client.post("/pool/producer", headers=producer).is_success
+    ids = [upload_track(producer, "First", 149), upload_track(producer, "Second", 99)]
+    assert not any(
+        x["id"] in ids for x in client.get("/pool/", headers=dj).json()["releases"]
+    )
+    for rid in ids:
+        assert client.get("/admin/proof/" + str(rid), headers=admin).content.startswith(
+            b"%PDF"
+        )
+        assert client.put(
+            "/admin/review/" + str(rid),
+            headers=admin,
+            json=dict(status="Approved", note="Test approved"),
+        ).is_success
+        assert (
+            client.get("/pool/preview/" + str(rid), headers=dj).headers["content-type"]
+            == "audio/mpeg"
+        )
+    assert client.post("/pool/star/" + str(ids[0]), headers=dj).is_success
+    for action in ["Beta", "Annual"]:
+        assert client.put(
+            path, headers=admin, json=dict(action=action, tier="Pro")
+        ).is_success
+        usage = client.get("/pool/", headers=dj).json()["usage"]
+        order = dict(ids=ids, expected=5, period=usage["period"])
+        result = client.post("/pool/download", headers=dj, json=order)
+        assert result.is_success, result.text[:80]
+        assert len(zipfile.ZipFile(io.BytesIO(result.content)).namelist()) == 2
+        single = client.post(
+            "/pool/download",
+            headers=dj,
+            json=dict(ids=ids[:1], expected=0, period=usage["period"]),
+        )
+        assert single.content.startswith(b"RIFF")
+        assert client.get("/pool/", headers=dj).json()["usage"]["credits"] == 20
+        assert client.put(path, headers=admin, json=dict(action="Revoke")).is_success
+    ledger = client.get("/pool/studio", headers=producer).json()["ledger"]
+    assert len(ledger) == 4 and sum(a["paise"] for a in ledger) == 19840
+    assert client.post("/pool/withdraw/" + str(ids[0]), headers=producer).is_success
+    assert all(
+        r["id"] != ids[0] for r in client.get("/pool/", headers=dj).json()["releases"]
+    )
+
+
+def test_annual_rollover(monkeypatch):
+    from app.services import subscription_service as service
+    from app.database.db import SessionLocal
+    from datetime import datetime
+
+    dj = login("annual")
+    uid = client.get("/users/me", headers=dj).json()["id"]
+    with SessionLocal() as db:
+        monkeypatch.setattr(service, "now", lambda: datetime(2030, 1, 31))
+        service.grant(db, uid, "Pro", "operator", beta=False, months=12)
+        first, usage = service.entitlement(db, uid)
+        assert usage["credits"] == 25
+        first.spent = 10
+        db.commit()
+        monkeypatch.setattr(service, "now", lambda: datetime(2030, 2, 28))
+        second, usage = service.entitlement(db, uid)
+        assert usage["credits"] == 40 and usage["remaining"] == 25
+        second.spent = 5
+        db.commit()
+        monkeypatch.setattr(service, "now", lambda: datetime(2030, 3, 31))
+        assert service.entitlement(db, uid)[1]["credits"] == 50
+        monkeypatch.setattr(service, "now", lambda: datetime(2031, 1, 31))
+        assert service.entitlement(db, uid)[1]["plan"] == "Free"
+
+
+def test_cancel_invitation():
+    admin = make_admin("host")
+    data = dict(email="future@example.com", tier="Pro", days=7)
+    assert client.post("/admin/invite", headers=admin, json=data).is_success
+    token = token_for(data["email"], "invite")
+    assert client.post("/admin/invite/cancel", headers=admin, json=data).is_success
+    assert (
+        client.post(
+            "/auth/confirm", json=dict(purpose="invite", token=token)
+        ).status_code
+        == 400
+    )

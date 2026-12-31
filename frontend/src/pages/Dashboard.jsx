@@ -11,9 +11,17 @@ export default function Dashboard() {
           + Create set
         </Link>
       </div>
+      {usage.expires && (
+        <p>
+          {usage.beta ? "Beta ends" : "Cycle ends"}{" "}
+          {new Date(usage.expires + "Z").toLocaleString()} · {usage.rollover}{" "}
+          rolled-over credits
+        </p>
+      )}
       <div className="grid">
         {Object.entries({
           "Saved sets": total_sets,
+          "Music credits": usage.credits,
           "Your plan": usage.plan,
           "AI generations left": !available
             ? 0

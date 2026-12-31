@@ -1,3 +1,4 @@
+from app.services.accounts import profile
 import secrets
 import time
 import jwt
@@ -42,5 +43,20 @@ def current_user(
     user = db.get(User, session.user_id)
     if not user:
         raise denied
+    m = profile(db, user.id)
+    if m.blocked or not m.verified:
+        raise denied
     request.state.login = session
+    return user
+
+
+def admin(user=Depends(current_user), db: Session = Depends(get_db)):
+    if not profile(db, user.id).admin:
+        raise HTTPException(403, "Administrator access required")
+    return user
+
+
+def producer(user=Depends(current_user), db: Session = Depends(get_db)):
+    if not profile(db, user.id).producer:
+        raise HTTPException(403, "Activate your producer profile first")
     return user

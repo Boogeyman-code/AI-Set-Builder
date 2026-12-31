@@ -91,6 +91,10 @@ export default function Login() {
             {loading ? "Signing In..." : "Login"}
           </Button>
         </form>
+        <p>
+          <Link to="/access?mode=reset">Forgot password?</Link> ·{" "}
+          <Link to="/access">Resend verification</Link>
+        </p>
 
         <Typography mt={3} sx={{ textAlign: "center" }}>
           Don't have an account? <Link to="/register">Register</Link>

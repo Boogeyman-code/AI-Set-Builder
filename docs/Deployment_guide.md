@@ -9,3 +9,9 @@ Keep the release in staging until all applicable items below pass.
 - [ ] Set DNS A/AAAA, obtain a certificate with automatic renewal and adapt deployment/nginx.conf for the domain, certificate paths and dist directory. Validate with nginx -t before reload. This template assumes direct client connections. Configure trusted forwarding separately if using a CDN. Expose only HTTPS and HTTP redirect. Rate limits and HSTS require this proxy. Confirm allowed origin, TLS, headers and 429 handling on staging.
 - [ ] Verify registration, password change, session expiry, creation, quota, library refresh, download, deletion and failure recovery on target browsers. Confirm backup restoration, monitoring for HTTP failures and model timeouts, alerting, log retention, dependency review and capacity. Keep paid upgrades unavailable pending a provider, verified billing lifecycle, refund policy and premium feature acceptance.
 - [ ] Retain the previous application artifact and database backup. For rollback, suspend writes, restore the previous application and reconcile new account and usage records before any database restore. Rotate session secrets when appropriate and require a fresh login.
+
+## Additional V1 prerequisites for a future rollout
+
+- [ ] Install FFmpeg and configure persistent PRIVATE_DIR outside public assets. Back up and restore it together with PostgreSQL. Review media and PDF handling, storage quotas and retention. Confirm the upload proxy allows a 100 MiB track plus 4 MiB proof and form overhead.
+- [ ] Configure MAIL_FROM, SMTP_HOST, SMTP_PORT and any required SMTP_USER and SMTP_PASSWORD for STARTTLS. Verify real delivery and recovery before inviting users. Confirm admin ownership and reverify existing accounts.
+- [ ] Validate rights and takedown procedures, producer agreements, credits, taxes and settlement terms. Restrict testing to beta access and approved opt-in content. No real money is collected or distributed.

@@ -1,24 +1,50 @@
-import { useLoaderData } from "react-router-dom";
-import GlassCard from "../components/cards/GlassCard";
+import { useLoaderData, useOutletContext } from "react-router-dom";
 export default function Subscription() {
-  const plans = useLoaderData();
+  const plans = useLoaderData(),
+    { usage } = useOutletContext();
   return (
-    <>
-      <h1>Plans</h1>
-      <p>Paid subscriptions are unavailable for purchase.</p>
+    <div className="workspace">
+      <small>MEMBERSHIP</small>
+      <h1>Choose your set size</h1>
+      <p>
+        Preview prices in INR exclude applicable GST. Checkout is disabled. Beta
+        access is by invitation.
+      </p>
       <div className="grid">
         {plans.map((p) => (
-          <GlassCard key={p.name}>
+          <section className="panel" key={p.name}>
+            <small>
+              {p.name === usage.plan
+                ? "CURRENT PLAN"
+                : p.name === "Pro"
+                  ? "FEATURED"
+                  : "DJ PLAN"}
+            </small>
             <h2>{p.name}</h2>
-            <strong>
-              ₹{p.price} / {p.billing_cycle}
+            <strong className="price">
+              ₹{p.price.toLocaleString("en-IN")}
             </strong>
+            {p.price > 0 && " / month"}
+            <p>
+              {p.limit} AI {p.limit === 1 ? "set for life" : "sets per month"} ·{" "}
+              {p.credits} credits
+            </p>
             {p.features.map((f) => (
               <p key={f}>{f}</p>
             ))}
-          </GlassCard>
+            {p.price > 0 && (
+              <small>
+                Launch ₹{p.launch} / month · Annual ₹{p.annual}
+              </small>
+            )}
+          </section>
         ))}
       </div>
-    </>
+      <p>
+        One credit covers up to ₹50 of a release price. Music acquisitions use
+        credits separately from AI generations. Monthly credits carry over for
+        one additional cycle within an annual pass.
+      </p>
+    </div>
   );
 }

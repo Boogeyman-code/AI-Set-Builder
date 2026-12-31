@@ -9,12 +9,8 @@ from app.models.user import User
 from app.models.set import Set
 from app.schemas.set_schema import GenerateAndSaveRequest
 from app.ai_engine.set_generator import generate_dj_set
-from app.services.subscription_service import (
-    get_or_create_subscription,
-    can_generate_set,
-    increment_usage,
-    get_usage_details,
-)
+from app.services.subscription_service import entitlement
+from app.models.studio import Pass
 
 router = APIRouter(prefix="/sets")
 
@@ -69,9 +65,12 @@ def generate(
     db: Session = Depends(get_db),
 ):
     uid = user.id
+    initial = entitlement(db, uid)[1]
+    if initial["plan"] == "Free":
+        data.reserves = False
     ai = data.source != "catalogue"
     if ai:
-        if not can_generate_set(get_or_create_subscription(db, uid)):
+        if not initial["remaining"]:
             raise HTTPException(
                 403, "AI allowance exhausted. You can still import a catalogue."
             )
@@ -80,8 +79,10 @@ def generate(
     result = json.dumps(plan(data, tracks), ensure_ascii=False)
     # Keep network calls outside the database transaction and recheck before charging.
     db.query(User).filter_by(id=uid).with_for_update().one()
-    sub = get_or_create_subscription(db, uid)
-    if ai and not can_generate_set(sub):
+    sub, usage = entitlement(db, uid)
+    if usage["period"] != initial["period"]:
+        raise HTTPException(409, "Plan changed. Please retry.")
+    if ai and not usage["remaining"]:
         raise HTTPException(403, "Allowance already used. Check your library.")
     item = Set(
         user_id=uid,
@@ -90,9 +91,12 @@ def generate(
     )
     db.add(item)
     if ai:
-        increment_usage(sub)
+        if isinstance(sub, Pass):
+            sub.used += 1
+        else:
+            sub.sets_used += 1
     db.flush()
-    response = dict(set_id=item.id, subscription=get_usage_details(sub))
+    response = dict(set_id=item.id, subscription=entitlement(db, uid)[1])
     db.commit()
     return response
 

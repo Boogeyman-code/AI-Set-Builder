@@ -1,5 +1,10 @@
 import { useState, useRef, useEffect } from "react";
-import { useLoaderData, useNavigate, Link } from "react-router-dom";
+import {
+  useOutletContext,
+  useLoaderData,
+  useNavigate,
+  Link,
+} from "react-router-dom";
 import {
   Button,
   Dialog,
@@ -31,6 +36,7 @@ function parse(raw) {
   }
 }
 function Performance({ item }) {
+  const { usage } = useOutletContext();
   const navigate = useNavigate();
   const [plan, setPlan] = useState(() => parse(item.generated_set));
   const [message, setMessage] = useState(""),
@@ -157,8 +163,18 @@ function Performance({ item }) {
       <div className="controls actions">
         <button onClick={copy}>Copy</button>
         <button onClick={() => file("txt", () => text)}>TXT</button>
-        <button onClick={() => window.print()}>Print / PDF</button>
-        {plan && (
+        <Link
+          to="/pool"
+          state={{ titles: rows.map((t) => [t.title, t.artist]) }}
+        >
+          Find tracks in pool
+        </Link>
+        {usage.plan === "Free" ? (
+          <Link to="/subscription">Explore DJ exports</Link>
+        ) : (
+          <button onClick={() => window.print()}>Print / PDF</button>
+        )}
+        {plan && usage.plan !== "Free" && (
           <>
             <button onClick={() => file("csv", () => csv(rows))}>CSV</button>
             <button

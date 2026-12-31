@@ -1,4 +1,5 @@
 import { readCatalogue } from "../../services/catalogue";
+import { useLocation } from "react-router-dom";
 import { useState } from "react";
 
 import {
@@ -13,6 +14,7 @@ import {
 import GradientButton from "../buttons/GradientButton";
 
 export default function AISetForm({ onGenerate, loading, account }) {
+  const crate = useLocation().state?.tracks || [];
   const [formData, setFormData] = useState({
     event_type: "",
     genre: "",
@@ -23,9 +25,9 @@ export default function AISetForm({ onGenerate, loading, account }) {
     notes: "",
     style: "Standard",
     rate: 25,
-    reserves: true,
-    source: account.available ? "ollama" : "catalogue",
-    tracks: [],
+    reserves: account.usage.plan !== "Free",
+    source: !crate.length && account.available ? "ollama" : "catalogue",
+    tracks: crate,
   });
 
   const handleChange = (e) => {
@@ -73,7 +75,7 @@ export default function AISetForm({ onGenerate, loading, account }) {
 
   return (
     <Box>
-      <Typography variant="h5" fontWeight="bold" mb={1}>
+      <Typography component="h1" variant="h5" fontWeight="bold" mb={1}>
         🎧 AI DJ Set Builder
       </Typography>
 
@@ -180,6 +182,21 @@ export default function AISetForm({ onGenerate, loading, account }) {
 
         <MenuItem value="Commercial">Commercial</MenuItem>
 
+        {[
+          "Bolly Tech",
+          "Tolly Tech",
+          "Bolly Afro",
+          "Tolly Afro",
+          "Punjabi",
+          "House",
+          "Techno",
+          "Wedding",
+          "Open Format",
+        ].map((g) => (
+          <MenuItem key={g} value={g}>
+            {g}
+          </MenuItem>
+        ))}
         <MenuItem value="Hip Hop">Hip Hop</MenuItem>
       </TextField>
 
@@ -239,12 +256,14 @@ export default function AISetForm({ onGenerate, loading, account }) {
         <label>
           <input
             type="checkbox"
+            disabled={account.usage.plan === "Free"}
             checked={formData.reserves}
             onChange={(e) =>
               setFormData({ ...formData, reserves: e.target.checked })
             }
           />{" "}
-          Include 20% backup tracks
+          Include 20% backup tracks{" "}
+          {account.usage.plan === "Free" && "· Starter or higher"}
         </label>
       </p>
       {minutes > 0 && rate >= 25 && rate <= 60 && (

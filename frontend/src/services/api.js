@@ -8,18 +8,33 @@ client.interceptors.request.use((config) => {
 });
 client.interceptors.response.use(
   (r) => r.data,
-  (e) => {
+  async (e) => {
     if (e.response?.status === 401 && !e.config.url.startsWith("/auth/")) {
       sessionStorage.removeItem("token");
       window.location.replace("/");
     }
-    const detail = e.response?.data?.detail;
+    let body = e.response?.data;
+    if (body instanceof Blob)
+      try {
+        body = JSON.parse(await body.text());
+      } catch {
+        body = null;
+      }
+    const detail = body?.detail;
     throw new Error(
-      typeof detail === "string"
+      Array.isArray(detail)
         ? detail
-        : e.response?.status === 429
-          ? "Too many requests. Please wait a minute."
-          : "Service unavailable. Check your connection and retry.",
+            .map((item) =>
+              [item.loc?.slice(1).join("."), item.msg]
+                .filter(Boolean)
+                .join(" — "),
+            )
+            .join(". ")
+        : typeof detail === "string"
+          ? detail
+          : e.response?.status === 429
+            ? "Too many requests. Please wait a minute."
+            : "Service unavailable. Check your connection and retry.",
     );
   },
 );

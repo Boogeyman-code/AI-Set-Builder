@@ -45,7 +45,7 @@ export default function Register() {
 
       await api.post("/auth/register", formData);
 
-      navigate("/");
+      navigate("/access?sent=1");
     } catch (err) {
       setError(err.message || "Registration Failed");
     } finally {

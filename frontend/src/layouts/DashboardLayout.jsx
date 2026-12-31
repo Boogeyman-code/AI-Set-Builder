@@ -1,9 +1,15 @@
-import { NavLink, Outlet, useNavigation } from "react-router-dom";
+import {
+  NavLink,
+  Outlet,
+  useNavigation,
+  useLoaderData,
+} from "react-router-dom";
 import { Button, LinearProgress } from "@mui/material";
 import api from "../services/api";
 import "../index.css";
 
 export default function DashboardLayout() {
+  const { usage, admin } = useLoaderData();
   const navigation = useNavigation();
   async function logout() {
     try {
@@ -18,6 +24,10 @@ export default function DashboardLayout() {
     <div className="shell">
       <header>
         <strong>◢ DJ / SET BUILDER</strong>
+        <div className="badge">
+          {usage.beta ? "Beta · " : ""}
+          {usage.plan} · {usage.credits} credits
+        </div>
         <Button color="inherit" onClick={logout}>
           Sign out
         </Button>
@@ -26,6 +36,10 @@ export default function DashboardLayout() {
         {Object.entries({
           dashboard: "Dashboard",
           "create-set": "Create set",
+          pool: "Music pool",
+          producer: "Producer",
+          feedback: "Feedback",
+          ...(admin ? { admin: "Admin" } : {}),
           library: "My library",
           profile: "Profile",
           subscription: "Plans",
@@ -38,7 +52,7 @@ export default function DashboardLayout() {
       </nav>
       {navigation.state !== "idle" && <LinearProgress />}
       <main>
-        <Outlet />
+        <Outlet context={{ usage }} />
       </main>
     </div>
   );

@@ -181,3 +181,105 @@ summary {
     break-after: avoid;
   }
 }
+.workspace.narrow {
+  padding: 28px 10px;
+}
+.workspace small,
+.badge {
+  font-size: 12px;
+  color: #80ebe4;
+  letter-spacing: 1px;
+}
+.badge {
+  border: 1px solid #335563;
+  padding: 8px 14px;
+  border-radius: 20px;
+}
+.workspace .panel {
+  border: 1px solid #32415c;
+  border-radius: 18px;
+  padding: clamp(14px, 3vw, 26px);
+  margin: 16px 0;
+  background: linear-gradient(115deg, #17203a, #11192c);
+}
+.workspace h2 {
+  margin: 14px 0;
+}
+.workspace .price {
+  font-size: 30px;
+}
+.workspace label {
+  display: block;
+  margin: 14px 0;
+  color: #d1d9eb;
+}
+.workspace :is(input:not([type="checkbox"]), select, textarea) {
+  display: block;
+  padding: 12px;
+  background: #0b1120;
+  color: white;
+  border: 1px solid #495773;
+  border-radius: 10px;
+  max-width: 100%;
+  font: inherit;
+  margin-top: 6px;
+  min-width: 0;
+}
+.workspace label :is(input:not([type="checkbox"]), select, textarea) {
+  width: 100%;
+}
+.workspace textarea {
+  min-height: 105px;
+}
+.workspace button {
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+  background: #4338ca;
+  color: #fff;
+  border: 1px solid #6867f4;
+  border-radius: 10px;
+  padding: 11px 14px;
+}
+.workspace .actions button {
+  background: #212e47;
+  border: 1px solid #475569;
+}
+.workspace button:is(:hover, [aria-pressed="true"]) {
+  background: #5a40d8;
+}
+.workspace button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+.workspace .dock {
+  position: sticky;
+  top: 0;
+  z-index: 5;
+  background: #0b1120f5;
+  padding: 12px 0;
+  border-bottom: 1px solid #334155;
+}
+.workspace [role="status"] {
+  color: #ffdca4;
+}
+.workspace input[type="checkbox"] {
+  accent-color: #8b5cf6;
+  width: 18px;
+  height: 18px;
+  vertical-align: middle;
+}
+@media (max-width: 640px) {
+  .workspace .dock {
+    position: static;
+  }
+  .workspace .row > * {
+    max-width: 100%;
+  }
+  .workspace .actions button {
+    font-size: 13px;
+  }
+  .shell nav {
+    gap: 2px;
+  }
+}

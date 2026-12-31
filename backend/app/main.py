@@ -4,7 +4,7 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from sqlalchemy.exc import IntegrityError, OperationalError
 from app.core.config import ORIGIN
-from app.routers import auth, users, sets, dashboard, payments
+from app.routers import auth, users, sets, dashboard, payments, operations, pool
 
 app = FastAPI(
     title="AI DJ Set Builder", docs_url=None, redoc_url=None, openapi_url=None
@@ -15,7 +15,7 @@ app.add_middleware(
     allow_methods=["GET", "POST", "PUT", "DELETE"],
     allow_headers=["Authorization", "Content-Type"],
 )
-for module in (auth, users, sets, dashboard, payments):
+for module in (auth, users, sets, dashboard, payments, operations, pool):
     app.include_router(module.router)
 
 

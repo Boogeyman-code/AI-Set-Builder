@@ -24,3 +24,6 @@ Thumbs.db
 .ruff_cache/
 .codex/
 *.db
+
+.private/
+*.eml
