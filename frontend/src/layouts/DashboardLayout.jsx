@@ -38,7 +38,7 @@ export default function DashboardLayout() {
           "create-set": "Create set",
           pool: "Music pool",
           producer: "Producer",
-          feedback: "Feedback",
+          feedback: "Help & feedback",
           ...(admin ? { admin: "Admin" } : {}),
           library: "My library",
           profile: "Profile",

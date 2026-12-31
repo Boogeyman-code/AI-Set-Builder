@@ -2,9 +2,18 @@ from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
-from sqlalchemy.exc import IntegrityError, OperationalError
+from sqlalchemy.exc import IntegrityError, OperationalError, SQLAlchemyError
 from app.core.config import ORIGIN
-from app.routers import auth, users, sets, dashboard, payments, operations, pool
+from app.routers import (
+    auth,
+    users,
+    sets,
+    dashboard,
+    payments,
+    operations,
+    pool,
+    workspace,
+)
 
 app = FastAPI(
     title="AI DJ Set Builder", docs_url=None, redoc_url=None, openapi_url=None
@@ -15,7 +24,7 @@ app.add_middleware(
     allow_methods=["GET", "POST", "PUT", "DELETE"],
     allow_headers=["Authorization", "Content-Type"],
 )
-for module in (auth, users, sets, dashboard, payments, operations, pool):
+for module in (auth, users, sets, dashboard, payments, operations, pool, workspace):
     app.include_router(module.router)
 
 
@@ -53,3 +62,26 @@ async def headers(request: Request, call_next):
 @app.get("/")
 def health():
     return {"status": "ok"}
+
+
+@app.get("/ready")
+def ready():
+    import shutil
+    from sqlalchemy import select
+    from app.database.db import engine
+    from app.models.studio import Preferences, Release
+    from app.services.accounts import storage
+    from tempfile import TemporaryFile
+
+    try:
+        with engine.connect() as connection:
+            for table in (Preferences, Release):
+                connection.execute(select(table).limit(0))
+        with TemporaryFile(dir=storage()) as f:
+            f.write(b"ready")
+            f.flush()
+        if not shutil.which("ffmpeg"):
+            raise OSError
+    except (OSError, SQLAlchemyError):
+        return JSONResponse({"status": "unavailable"}, 503)
+    return {"status": "ready"}

@@ -1,3 +1,5 @@
+from app.routers.workspace import defaults
+from app.models.studio import Acquisition, Release, Feedback
 from app.ai_engine.set_generator import providers
 from fastapi import APIRouter, Depends
 from sqlalchemy.orm import Session
@@ -19,6 +21,28 @@ def dashboard(user=Depends(current_user), db: Session = Depends(get_db)):
     m = profile(db, user.id)
     return dict(
         name=user.name,
+        preferences=defaults(db, user.id),
+        notices=[
+            f"Release #{r.id} · {r.status}"
+            for r in db.query(Release)
+            .filter_by(user_id=user.id)
+            .order_by(Release.id.desc())
+            .limit(5)
+        ]
+        + [
+            f"Track #{a.release_id} · {a.created.date()} · ₹{a.earnings_paise / 100:.2f} accrued"
+            for a in db.query(Acquisition)
+            .filter_by(producer=user.id)
+            .order_by(Acquisition.id.desc())
+            .limit(5)
+        ]
+        + [
+            f"Report #{f.id} · {f.status}"
+            for f in db.query(Feedback)
+            .filter_by(user_id=user.id)
+            .order_by(Feedback.id.desc())
+            .limit(5)
+        ],
         providers=providers(),
         total_sets=items.count(),
         usage=usage,

@@ -123,3 +123,25 @@ class Activity(Base):
     user_id = owner()
     action = C(S)
     created = C(D, default=now)
+
+
+class Preferences(Base):
+    __tablename__ = "dj_preferences"
+    user_id = C(I, ForeignKey("users.id"), primary_key=True)
+    settings = C(S, nullable=False)
+
+
+class VerificationCode(Base):
+    __tablename__ = "verification_codes"
+    link = C(S, ForeignKey("mail_links.digest", ondelete="CASCADE"), primary_key=True)
+    code_hash = C(S, nullable=False)
+    attempts = C(I, default=0, nullable=False)
+
+
+class Reply(Base):
+    __tablename__ = "support_replies"
+    id = C(I, primary_key=True)
+    ticket = C(I, ForeignKey("tester_feedback.id", ondelete="CASCADE"), index=True)
+    staff = C(B, nullable=False)
+    message = C(S, nullable=False)
+    created = C(D, default=now)

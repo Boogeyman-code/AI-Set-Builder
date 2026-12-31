@@ -391,3 +391,100 @@ def test_cancel_invitation():
         ).status_code
         == 400
     )
+
+
+def test_workspace_export_close():
+    h = login("prefs")
+    data = dict(
+        genre="EDM",
+        energy=80,
+        event_type="Festival",
+        crowd_type="Family",
+        duration="1 Hour",
+        rate=35,
+        style="Festival",
+        mood="Bright",
+    )
+    assert client.put("/users/preferences", headers=h, json=data).is_success
+    assert client.get("/dashboard/", headers=h).json()["preferences"] == data
+    result = client.get("/users/export", headers=h).json()
+    assert result["preferences"] == data and "password" not in result
+    assert (
+        client.post(
+            "/users/close",
+            headers=h,
+            json=dict(password="long demo password", confirm="DELETE"),
+        ).status_code
+        == 204
+    )
+    assert client.get("/users/me", headers=h).status_code == 401
+
+
+def test_alternative_and_history(monkeypatch):
+    from app.routers import sets
+    from app.database.db import SessionLocal
+    from app.services.subscription_service import grant
+
+    h = login("alternatives")
+    uid = client.get("/users/me", headers=h).json()["id"]
+    with SessionLocal() as db:
+        grant(db, uid, "Starter", "test")
+        db.commit()
+    suggestions = [dict(title=str(i), artist="Test") for i in range(25)]
+    monkeypatch.setattr(set_generator, "batch", lambda *args: suggestions)
+    body = dict(
+        genre="EDM",
+        event_type="Festival",
+        crowd_type="Family",
+        duration="1 Hour",
+        reserves=False,
+    )
+
+    def generate():
+        return client.post("/sets/generate-and-save", headers=h, json=body).json()[
+            "set_id"
+        ]
+
+    first = generate()
+    url = f"/sets/{generate()}"
+    report = client.get(url + "/check", headers=h).json()
+    assert all(t["previous"] == first and not t["matches"] for t in report["rows"])
+
+    def replace():
+        return client.post(url + "/replace", headers=h, json=dict(version=1, index=1))
+
+    monkeypatch.setattr(sets, "batch", lambda *args: suggestions)
+    assert replace().status_code == 503
+    monkeypatch.setattr(sets, "batch", lambda *args: [dict(title="New", artist="Test")])
+    result = replace().json()
+    assert result["version"] == 2 and result["tracks"][1]["title"] == "New"
+    assert replace().status_code == 409
+    assert client.get("/dashboard/", headers=h).json()["usage"]["remaining"] == 7
+
+
+def test_code_and_replies():
+    import re
+    data = dict(email="beta@example.com", password="long demo password")
+    assert client.post("/auth/register", json=dict(name="Beta", **data)).is_success
+    for file in Path(directory.name).glob("*.eml"):
+        msg = BytesParser(policy=policy.default).parsebytes(file.read_bytes())
+        if str(msg["To"]) == data["email"]:
+            break
+    code = re.search(r"Verification code ([0-9]{8})", msg.get_content())[1]
+    payload = dict(email=data["email"], code=code)
+    assert client.post("/auth/verify-code", json=payload).is_success
+    assert client.post("/auth/verify-code", json=payload).status_code == 400
+    token = client.post("/auth/login", json=data).json()["access_token"]
+    dj = {"Authorization": "Bearer " + token}
+    admin = make_admin("helper")
+    ticket = dict(kind="Account", message="Need some help", rating=4)
+    assert client.post("/feedback", headers=dj, json=ticket).is_success
+    fid = client.get("/feedback", headers=dj).json()[0]["id"]
+    url = f"/feedback/{fid}/reply"
+    assert client.post(url, headers=admin, json=dict(message="Hello")).is_success
+    assert client.post(url, headers=dj, json=dict(message="Thank you")).is_success
+    reports = client.get("/feedback", headers=dj).json()
+    assert [r["staff"] for r in reports[0]["replies"]] == [True, False]
+    assert len(client.get("/users/export", headers=dj).json()["replies"]) == 2
+    close = dict(password=data["password"], confirm="DELETE")
+    assert client.post("/users/close", headers=dj, json=close).status_code == 204

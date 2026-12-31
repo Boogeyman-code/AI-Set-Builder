@@ -4,6 +4,7 @@ from fastapi.responses import FileResponse
 from pydantic import BaseModel, EmailStr, Field
 from app.auth.jwt_handler import admin
 from app.models.studio import (
+    Reply,
     Activity,
     Member,
     Pass,
@@ -34,7 +35,45 @@ def tickets(db, uid=None):
     q = db.query(Feedback)
     if uid:
         q = q.filter_by(user_id=uid)
-    return q.order_by(Feedback.id.desc()).all()
+    rows = q.order_by(Feedback.id.desc()).all()
+    replies = {r.id: [] for r in rows}
+    if replies:
+        for entry in (
+            db.query(Reply).filter(Reply.ticket.in_(replies.keys())).order_by(Reply.id)
+        ):
+            replies[entry.ticket].append(entry)
+    return [
+        dict(
+            id=r.id,
+            user_id=r.user_id,
+            message=r.message,
+            kind=r.kind,
+            status=r.status,
+            budget=r.budget,
+            rating=r.rating,
+            created=r.created,
+            replies=replies[r.id],
+        )
+        for r in rows
+    ]
+
+
+class ResponseText(BaseModel):
+    message: str = Field(min_length=1, max_length=1500)
+
+
+@router.post("/feedback/{fid}/reply")
+def reply(fid: int, data: ResponseText, user: DJ, db: DB):
+    row = db.query(Feedback).filter_by(id=fid).with_for_update().first()
+    staff = profile(db, user.id).admin and row and row.user_id != user.id
+    if not row or (not staff and row.user_id != user.id):
+        raise HTTPException(404, "Unknown report")
+    if not data.message.strip():
+        raise HTTPException(422, "Write a message.")
+    db.add(Reply(ticket=fid, staff=bool(staff), message=data.message.strip()))
+    row.status = "In review" if staff else "New"
+    db.commit()
+    return {"message": "Reply saved"}
 
 
 @router.get("/feedback")

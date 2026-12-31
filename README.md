@@ -79,3 +79,28 @@ Run node tests/timing.mjs from the root for all duration and track-rate combinat
 6. To test an hour without purchasing or downloading anything, import 25 distinct CSV tracks with Standard selected and reserves off. Confirm the running order, edit a track and reopen the saved plan.
 
 No payment collection or payout is enabled. Pricing, credits and earnings rules are provisional. See docs/Review.md before granting access.
+
+## V1.1 beta upgrade
+
+Back up your existing database and private media first. From backend run the following before starting the updated API. The initializer adds dj_preferences, verification_codes and support_replies. Preserve your existing .env and private storage.
+
+```powershell
+.\.venv\Scripts\python.exe -m app.database.init
+```
+
+- Registration supports either a verification link or an eight-digit code. The code lasts ten minutes and allows five attempts. On localhost with SMTP unset both arrive in the same private .eml file.
+- Create set lets you save event and mixing defaults. Tracks, special instructions and provider selection stay out of defaults.
+- On a saved set choose Check repeats and music pool. This compares normalized title, artist and remix with your other sets and approved listings. BPM and key differences need human review. A catalogue match does not confirm the audio, rights or current download entitlement.
+- AI replace uses the original configured provider. A successful replacement costs one AI generation and overwrites that slot including the local file path. It sends event, genre, track tags and up to 100 existing titles to the provider. Editing manually and checking metadata use no generations.
+- Dashboard shows recent release, earnings and support activity when loaded. Help & feedback includes support conversations. The ledger ranks non-trial acquisitions. Catalogue value is separate from revenue.
+- Settings exports JSON. Closing an eligible account is permanent. Release owners and administrators must request manual review. Account closure keeps acquisition, audit, subscription and historical backup records. Review retention with your operator.
+
+### Local operations
+
+GET /ready on the API checks database access, selected tables, writable storage and FFmpeg. It does not contact external services. To take a snapshot, pause writes, install matching PostgreSQL client tools on PATH, then run from backend with a private destination outside the repository.
+
+```powershell
+.\.venv\Scripts\python.exe -m app.backup "$HOME\DJ-private-backups"
+```
+
+The timestamped folder contains database.dump and media. Ignore unfinished .partial folders. Protect the snapshots as sensitive data and keep configuration separately. Restore only to an empty test database with pg_restore --exit-on-error -d dj_restore database.dump from the snapshot directory. Point a separate copy of the API at that database and a copy of media as PRIVATE_DIR. Check sets, previews and exports before switching environments. No scheduler or external monitoring is connected.

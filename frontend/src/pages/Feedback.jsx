@@ -1,3 +1,4 @@
+import Replies from "../components/Replies";
 import { useLoaderData } from "react-router-dom";
 import useAction from "../services/useAction";
 import api from "../services/api";
@@ -18,6 +19,39 @@ export default function Feedback() {
     <div className="workspace narrow">
       <small>DJ FEEDBACK</small>
       <h1>How did your set go?</h1>
+      <section className="panel">
+        <h2>Help centre</h2>
+        <details>
+          <summary>How do I build a one-hour set?</summary>
+          <p>
+            Choose Standard for 25 tracks, Club for 30 or Festival for 35. Allow
+            another 20% for backups when enabled. Check repeats before
+            exporting.
+          </p>
+        </details>
+        <details>
+          <summary>Why can’t I find a song?</summary>
+          <p>
+            AI can suggest unavailable titles. Only approved releases appear in
+            Music pool. Use your own CSV or XML collection for known tracks.
+          </p>
+        </details>
+        <details>
+          <summary>What if my download stops?</summary>
+          <p>
+            Retry from Music pool while the release is available. Owned tracks
+            cost no extra credits. Trial access ends with your pass.
+          </p>
+        </details>
+        <details>
+          <summary>Need support or a takedown?</summary>
+          <p>
+            Send an Account or Copyright report below with the release number
+            and relevant details. Never include passwords. Track its status
+            under My reports.
+          </p>
+        </details>
+      </section>
       <form className="panel" onSubmit={submit}>
         <label>
           Category
@@ -57,6 +91,7 @@ export default function Feedback() {
             {r.kind} · {r.status}
           </small>
           <p>{r.message}</p>
+          <Replies ticket={r} />
         </article>
       ))}
     </div>

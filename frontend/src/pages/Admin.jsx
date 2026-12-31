@@ -1,4 +1,5 @@
 import { useState } from "react";
+import Replies from "../components/Replies";
 import { useLoaderData } from "react-router-dom";
 import api from "../services/api";
 import { download } from "../services/performance";
@@ -265,6 +266,7 @@ export default function Admin() {
                 {f.budget ?? "—"}
               </small>
               <p>{f.message}</p>
+              <Replies ticket={f} />
               <select
                 aria-label="Report status"
                 disabled={busy}
@@ -287,7 +289,24 @@ export default function Admin() {
           ))}
         </>
       )}
-      {tab === "Ledger" && <Ledger rows={ledger} />}
+      {tab === "Ledger" && (
+        <>
+          <section className="panel">
+            <h2>Catalogue activity</h2>
+            <p>
+              Non-trial track value ₹
+              {ledger.reduce((sum, r) => sum + (r.beta ? 0 : r.price), 0)} ·{" "}
+              {new Set(ledger.filter((r) => !r.beta).map((r) => r.dj)).size}{" "}
+              acquiring DJs
+            </p>
+            <p>
+              Payments are disabled. Track value measures usage only.
+              Subscription revenue and profit are unavailable.
+            </p>
+          </section>
+          <Ledger rows={ledger} />
+        </>
+      )}
       {tab === "Activity" &&
         activity.map((a) => (
           <p key={a.id}>

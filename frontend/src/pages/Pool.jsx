@@ -18,9 +18,10 @@ export default function Pool() {
         (mode === "Owned" && r.owned) ||
         (mode === "Matches" &&
           titles.some(
-            ([t, a]) =>
+            ([t, a, m = ""]) =>
               t.toLowerCase() === r.title.toLowerCase() &&
-              a.toLowerCase() === r.artist.toLowerCase(),
+              a.toLowerCase() === r.artist.toLowerCase() &&
+              m.toLowerCase() === r.remix.toLowerCase(),
           ))) &&
       [r.artist, r.title, r.genre, r.key, r.remix, r.bpm]
         .join(" ")

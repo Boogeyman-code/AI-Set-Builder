@@ -16,13 +16,20 @@ export default function Access() {
     wait(true);
     try {
       const fields = Object.fromEntries(new FormData(e.target));
-      const result = await api.post(token ? "/auth/confirm" : "/auth/request", {
-        purpose,
-        token,
-        ...fields,
-      });
+      const result = await api.post(
+        fields.code
+          ? "/auth/verify-code"
+          : token
+            ? "/auth/confirm"
+            : "/auth/request",
+        {
+          purpose,
+          token,
+          ...fields,
+        },
+      );
       set(result.message);
-      finish(true);
+      finish(!!token || !!fields.code || purpose !== "verify");
     } catch (err) {
       set(err.message);
     } finally {
@@ -47,6 +54,26 @@ export default function Access() {
             Use the account registered to the invited email. If you are new,
             register first and reopen this link.
           </p>
+        )}
+        {!done && !token && purpose === "verify" && (
+          <form onSubmit={submit}>
+            <label>
+              Registered email
+              <input name="email" type="email" required />
+            </label>
+            <label>
+              8-digit verification code
+              <input
+                name="code"
+                autoComplete="one-time-code"
+                inputMode="numeric"
+                pattern="[0-9]{8}"
+                required
+              />
+            </label>
+            <button disabled={busy}>Verify code</button>
+            <p>Or open your email link. Request a new one below.</p>
+          </form>
         )}
         <p role="status">{message}</p>
         {!done && (

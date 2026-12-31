@@ -2,7 +2,8 @@ import { Link, useLoaderData } from "react-router-dom";
 import GlassCard from "../components/cards/GlassCard";
 import Entries from "../components/Entries";
 export default function Dashboard() {
-  const { name, usage, total_sets, recent_sets, available } = useLoaderData();
+  const { notices, name, usage, total_sets, recent_sets, available } =
+    useLoaderData();
   return (
     <>
       <div className="row">
@@ -40,6 +41,12 @@ export default function Dashboard() {
         <Link to="/library">View library</Link>
       </div>
       <Entries items={recent_sets} />
+      <h2>Recent updates</h2>
+      {notices.length ? (
+        notices.map((n, i) => <p key={i}>{n}</p>)
+      ) : (
+        <p>Release decisions, earnings and support updates will appear here.</p>
+      )}
     </>
   );
 }

@@ -1,5 +1,6 @@
 import { useState, useRef, useEffect } from "react";
 import {
+  useRevalidator,
   useOutletContext,
   useLoaderData,
   useNavigate,
@@ -43,6 +44,48 @@ function Performance({ item }) {
     [busy, setBusy] = useState(false),
     [editing, setEditing] = useState(null);
   const [playing, setPlaying] = useState("");
+  const [report, setReport] = useState(null);
+  const revalidator = useRevalidator();
+  const checks = report?.version === plan?.version ? report?.rows : null;
+  async function check() {
+    setBusy(true);
+    try {
+      const data = await api.get("/sets/" + item.id + "/check");
+      setReport(data);
+      setMessage(
+        data.version === plan.version
+          ? "Checks complete"
+          : "Reload to check the latest version.",
+      );
+    } catch (e) {
+      setMessage(e.message);
+    } finally {
+      setBusy(false);
+    }
+  }
+  async function replace(index) {
+    if (
+      !confirm(
+        "Replace this track immediately for one AI generation? This overwrites its metadata and file path.",
+      )
+    )
+      return;
+    setBusy(true);
+    try {
+      const next = await api.post(
+        "/sets/" + item.id + "/replace",
+        { index, version: plan.version },
+        { timeout: 135000 },
+      );
+      setPlan(next);
+      setMessage("Alternative saved. Check its metadata before playing.");
+      await revalidator.revalidate();
+    } catch (e) {
+      setMessage(e.message);
+    } finally {
+      setBusy(false);
+    }
+  }
   const dragged = useRef(null);
   useEffect(
     () => () => {
@@ -132,6 +175,17 @@ function Performance({ item }) {
       </p>
       {plan && (
         <>
+          <button className="controls" disabled={busy} onClick={check}>
+            Check repeats and music pool
+          </button>
+          {checks && (
+            <p role="status">
+              {checks.filter((c) => c.matches.length).length} of {checks.length}{" "}
+              match approved pool metadata ·{" "}
+              {checks.filter((c) => c.previous).length} also in other sets.
+              Check audio and rights separately.
+            </p>
+          )}
           <div className="forecast">
             <b>
               {plan.count} main + {rows.length - plan.count} backup
@@ -165,7 +219,7 @@ function Performance({ item }) {
         <button onClick={() => file("txt", () => text)}>TXT</button>
         <Link
           to="/pool"
-          state={{ titles: rows.map((t) => [t.title, t.artist]) }}
+          state={{ titles: rows.map((t) => [t.title, t.artist, t.remix]) }}
         >
           Find tracks in pool
         </Link>
@@ -192,7 +246,7 @@ function Performance({ item }) {
         <Button color="error" disabled={busy} onClick={remove}>
           Delete
         </Button>
-        <div role="status">{busy ? "Saving…" : message}</div>
+        <div role="status">{busy ? "Working…" : message}</div>
       </div>
       {plan ? (
         <>
@@ -243,8 +297,35 @@ function Performance({ item }) {
                     {t.energy == null ? "—" : t.energy + "%"}
                   </span>
                   <p>{t.hint}</p>
+                  {checks?.[i] && (
+                    <div>
+                      {checks[i].previous && (
+                        <Link to={"/library/" + checks[i].previous}>
+                          Also in set #{checks[i].previous}
+                        </Link>
+                      )}
+                      {!checks[i].matches.length ? (
+                        <p>No exact pool match · unverified</p>
+                      ) : (
+                        checks[i].matches.map((m) => (
+                          <p key={m.id}>
+                            Pool #{m.id} · {m.bpm} BPM · {m.key}{" "}
+                            {(m.bpm !== t.bpm || m.key !== t.key) &&
+                              "· Review tags"}
+                          </p>
+                        ))
+                      )}
+                    </div>
+                  )}
                 </div>
                 <div className="controls actions">
+                  <button
+                    hidden={plan.source === "catalogue"}
+                    disabled={busy || !usage.remaining}
+                    onClick={() => replace(i)}
+                  >
+                    AI replace · 1 generation
+                  </button>
                   <button
                     disabled={busy || i === 0}
                     aria-label={"Move up " + (i + 1)}

@@ -1,3 +1,4 @@
+import api from "../../services/api";
 import { readCatalogue } from "../../services/catalogue";
 import { useLocation } from "react-router-dom";
 import { useState } from "react";
@@ -28,8 +29,29 @@ export default function AISetForm({ onGenerate, loading, account }) {
     reserves: account.usage.plan !== "Free",
     source: !crate.length && account.available ? "ollama" : "catalogue",
     tracks: crate,
+    ...account.preferences,
   });
 
+  const [notice, notify] = useState("");
+  async function remember() {
+    const { genre, event_type, crowd_type, mood, energy, style, duration } =
+      formData;
+    try {
+      await api.put("/users/preferences", {
+        genre,
+        event_type,
+        crowd_type,
+        mood,
+        energy,
+        style,
+        duration,
+        rate,
+      });
+      notify("Defaults saved for your next set.");
+    } catch (e) {
+      notify(e.message);
+    }
+  }
   const handleChange = (e) => {
     setFormData({
       ...formData,
@@ -349,7 +371,25 @@ export default function AISetForm({ onGenerate, loading, account }) {
         valueLabelDisplay="auto"
       />
 
-      {/* Notes */}
+      <button
+        type="button"
+        disabled={
+          !minutes ||
+          !formData.genre ||
+          !formData.event_type ||
+          !formData.crowd_type ||
+          !Number.isInteger(rate) ||
+          rate < 25 ||
+          rate > 60
+        }
+        onClick={remember}
+      >
+        Save these DJ defaults
+      </button>
+      <p role="status">
+        {notice ||
+          "Save your event, crowd, genre, duration, mixing style, mood and energy for future sets."}
+      </p>
 
       <TextField
         multiline

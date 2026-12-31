@@ -31,6 +31,13 @@ def digest(token):
     return hashlib.sha256(token.encode()).hexdigest()
 
 
+def code_hash(link, code):
+    import hmac
+    from app.core.config import SECRET
+
+    return hmac.digest(SECRET.encode(), (link + code).encode(), "sha256").hex()
+
+
 def issue(db, email, purpose, tier=None, days=None):
     t = now()
     links = db.query(Link).filter_by(email=email, purpose=purpose, used=False)
@@ -56,12 +63,24 @@ def issue(db, email, purpose, tier=None, days=None):
         "reset": "Reset your password",
         "invite": "Activate your DJ beta pass",
     }[purpose]
+    extra = ""
+    if purpose == "verify":
+        from app.models.studio import VerificationCode
+
+        db.flush()
+        code = f"{secrets.randbelow(100000000):08d}"
+        db.add(
+            VerificationCode(
+                link=digest(token), code_hash=code_hash(digest(token), code)
+            )
+        )
+        extra = f"Verification code {code} (valid for 10 minutes)."
     msg = EmailMessage()
     msg["To"] = email
     msg["From"] = os.getenv("MAIL_FROM", "studio@localhost")
     msg["Subject"] = subject
     msg.set_content(
-        f"{subject} within {validity} minutes.\n\n{ORIGIN}/access#{purpose}/{token}\n\nIf you did not request this, ignore this email."
+        f"{subject} within {validity} minutes.\n\n{ORIGIN}/access#{purpose}/{token}\n\n{extra}\n\nIf you did not request this, ignore this email."
     )
     host = os.getenv("SMTP_HOST")
     try:

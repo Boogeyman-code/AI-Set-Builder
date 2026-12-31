@@ -91,3 +91,50 @@ def confirm(data: Confirm, db: Session = Depends(get_db)):
         grant(db, user.id, record.tier, "invitation", days=record.days)
     db.commit()
     return {"message": "Account updated. Sign in to continue."}
+
+
+class Verification(BaseModel):
+    email: EmailStr
+    code: str = Field(pattern=r"^[0-9]{8}$")
+
+
+@router.post("/verify-code")
+def verify_code(data: Verification, db: Session = Depends(get_db)):
+    import secrets
+    from datetime import timedelta
+    from app.models.studio import Link, VerificationCode
+    from app.services.accounts import code_hash
+
+    result = (
+        db.query(Link, VerificationCode)
+        .join(VerificationCode, VerificationCode.link == Link.digest)
+        .filter(
+            Link.email == data.email,
+            Link.purpose == "verify",
+            Link.used.is_(False),
+            Link.created > now() - timedelta(minutes=10),
+        )
+        .order_by(Link.created.desc())
+        .with_for_update()
+        .first()
+    )
+    invalid = HTTPException(
+        400,
+        "Invalid or expired code. Use the verification link or request a new email.",
+    )
+    if not result:
+        raise invalid
+    link, record = result
+    if record.attempts >= 5:
+        raise invalid
+    if not secrets.compare_digest(record.code_hash, code_hash(link.digest, data.code)):
+        record.attempts += 1
+        db.commit()
+        raise invalid
+    u = db.query(User).filter_by(email=data.email).one_or_none()
+    if not u or profile(db, u.id).blocked:
+        raise invalid
+    link.used = True
+    profile(db, u.id).verified = True
+    db.commit()
+    return {"message": "Email verified. Sign in to continue."}
