@@ -1,43 +1,31 @@
-from fastapi import APIRouter
-from fastapi import Depends
-from fastapi import HTTPException
-
+from fastapi import APIRouter, Depends, HTTPException, Request
 from sqlalchemy.orm import Session
-
 from app.database.db import get_db
+from app.auth.jwt_handler import current_user
+from app.auth.password_handler import verify_password, hash_password
+from app.models.user import LoginSession
+from app.schemas.user_schema import UserResponse, ChangePassword
 
-from app.auth.jwt_handler import (
-    oauth2_scheme,
-    verify_token
-)
+router = APIRouter(prefix="/users")
 
-from app.models.user import User
 
-router = APIRouter(
-    prefix="/users",
-    tags=["Users"]
-)
+@router.get("/me", response_model=UserResponse)
+def me(user=Depends(current_user)):
+    return user
 
-@router.get("/me")
-def get_current_user(
-    token: str = Depends(oauth2_scheme),
-    db: Session = Depends(get_db)
+
+@router.post("/logout", status_code=204)
+def logout(request: Request, user=Depends(current_user), db: Session = Depends(get_db)):
+    db.delete(request.state.login)
+    db.commit()
+
+
+@router.put("/password", status_code=204)
+def change(
+    data: ChangePassword, user=Depends(current_user), db: Session = Depends(get_db)
 ):
-
-    email = verify_token(token)
-
-    if not email:
-        raise HTTPException(
-            status_code=401,
-            detail="Invalid Token"
-        )
-
-    user = db.query(User).filter(
-        User.email == email
-    ).first()
-
-    return {
-        "id": user.id,
-        "name": user.name,
-        "email": user.email
-    }
+    if not verify_password(data.current, user.password):
+        raise HTTPException(400, "Incorrect current password")
+    user.password = hash_password(data.replacement)
+    db.query(LoginSession).filter_by(user_id=user.id).delete()
+    db.commit()

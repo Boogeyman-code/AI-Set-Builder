@@ -1,64 +1,25 @@
-PLANS = [
-
-    {
-        "id": 1,
-        "name": "Free",
-        "billing_cycle": "free",
-        "price": 0,
-        "monthly_limit": 3,
-        "popular": False,
-        "features": [
-            "1 AI Set",
-            "Ollama Support",
-            "Basic AI Playlist Generation",
-            "TXT Export",
-            "Dashboard Access",
-            "My Library"
-        ]
-    },
-
-    {
-        "id": 2,
-        "name": "Pro Monthly",
-        "billing_cycle": "monthly",
-        "price": 549,
-        "monthly_limit": -1,
-        "popular": True,
-        "features": [
-            "Unlimited AI Sets",
-            "Ollama Support",
-            "Premium AI Models",
-            "Advanced Playlist Generation",
-            "PDF Export",
-            "Rekordbox Export",
-            "BPM Suggestions",
-            "Harmonic Mixing",
-            "Priority Support"
-        ]
-    },
-
-    {
-        "id": 3,
-        "name": "Pro Yearly",
-        "billing_cycle": "yearly",
-        "price": 4999,
-        "monthly_limit": -1,
-        "popular": False,
-        "features": [
-            "Unlimited AI Sets",
-            "Everything in Pro Monthly",
-            "PDF Export",
-            "Rekordbox Export",
-            "BPM Suggestions",
-            "Harmonic Mixing",
-            "Priority Support",
-            "Save ₹1,589 / Year"
-        ]
-    }
-
-]
+# Prices in INR. Grants are administered separately from payment collection.
+PLANS = {
+    "Free": (0, 0, 0, 1, 0),
+    "Starter": (1199, 999, 12999, 10, 10),
+    "Pro": (2399, 1999, 25999, 25, 25),
+    "Elite": (3499, 2999, 37799, 50, 40),
+    "Ultimate": (5499, 4499, 59399, 100, 65),
+}
 
 
 def get_plans():
-
-    return PLANS
+    return [
+        dict(
+            name=name,
+            price=price,
+            launch=launch,
+            annual=annual,
+            limit=limit,
+            credits=credits,
+            features=["Library and TXT export"]
+            + (["Backup tracks and DJ exports"] if credits else [])
+            + (["ZIP and exclusive tracks"] if credits >= 25 else []),
+        )
+        for name, (price, launch, annual, limit, credits) in PLANS.items()
+    ]

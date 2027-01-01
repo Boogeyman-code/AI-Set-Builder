@@ -15,3 +15,16 @@ frontend/dist/
 # OS
 .DS_Store
 Thumbs.db
+
+.env
+.env.*
+!.env.example
+.venv/
+.pytest_cache/
+.ruff_cache/
+.codex/
+*.db
+test_db.sqlite3
+
+.private/
+*.eml

@@ -1,303 +1,50 @@
-import {
-    useEffect,
-    useMemo,
-    useState
-} from "react";
-
-import {
-    Alert,
-    Box,
-    CircularProgress,
-    ToggleButton,
-    ToggleButtonGroup,
-    Typography
-} from "@mui/material";
-
-import DashboardLayout from "../layouts/DashboardLayout";
-
-import PlanCard
-    from "../components/subscription/PlanCard";
-
-import FeatureTable
-    from "../components/subscription/FeatureTable";
-
-import {
-    getPlans
-} from "../services/subscriptionService";
-
-
+import { useLoaderData, useOutletContext } from "react-router-dom";
 export default function Subscription() {
-
-    const [plans, setPlans] = useState([]);
-
-    const [loading, setLoading] = useState(true);
-
-    const [error, setError] = useState("");
-
-    const [billing, setBilling] = useState("monthly");
-
-
-    useEffect(() => {
-
-        loadPlans();
-
-    }, []);
-
-
-    const loadPlans = async () => {
-
-        try {
-
-            setLoading(true);
-
-            setError("");
-
-            const data = await getPlans();
-
-            if (!Array.isArray(data)) {
-
-                throw new Error(
-                    "Invalid plans response"
-                );
-
-            }
-
-            setPlans(data);
-
-        }
-
-        catch (error) {
-
-            console.error(
-                "Failed to load subscription plans:",
-                error
-            );
-
-            setError(
-                "Unable to load subscription plans. Please check the backend API."
-            );
-
-        }
-
-        finally {
-
-            setLoading(false);
-
-        }
-
-    };
-
-
-    const visiblePlans = useMemo(() => {
-
-        return plans.filter((plan) => {
-
-            return (
-
-                plan.billing_cycle === "free" ||
-
-                plan.billing_cycle === billing
-
-            );
-
-        });
-
-    }, [plans, billing]);
-
-
-    const handleBillingChange = (
-        event,
-        newBilling
-    ) => {
-
-        if (newBilling !== null) {
-
-            setBilling(newBilling);
-
-        }
-
-    };
-
-
-    if (loading) {
-
-        return (
-
-            <DashboardLayout>
-
-                <Box
-                    sx={{
-                        minHeight: 400,
-                        display: "flex",
-                        flexDirection: "column",
-                        alignItems: "center",
-                        justifyContent: "center",
-                        gap: 2
-                    }}
-                >
-
-                    <CircularProgress />
-
-                    <Typography
-                        color="text.secondary"
-                    >
-
-                        Loading subscription plans...
-
-                    </Typography>
-
-                </Box>
-
-            </DashboardLayout>
-
-        );
-
-    }
-
-
-    return (
-
-        <DashboardLayout>
-
-            <Box
-                sx={{
-                    mb: 5
-                }}
-            >
-
-                <Typography
-                    variant="h3"
-                    fontWeight="bold"
-                >
-
-                    💳 Pricing Plans
-
-                </Typography>
-
-
-                <Typography
-                    color="text.secondary"
-                    mt={1}
-                >
-
-                    Start free and upgrade when you need unlimited AI DJ sets.
-
-                </Typography>
-
-            </Box>
-
-
-            {error && (
-
-                <Alert
-                    severity="error"
-                    sx={{
-                        mb: 4
-                    }}
-                >
-
-                    {error}
-
-                </Alert>
-
+  const plans = useLoaderData(),
+    { usage } = useOutletContext();
+  return (
+    <div className="workspace">
+      <small>MEMBERSHIP</small>
+      <h1>Choose your set size</h1>
+      <p>
+        Preview prices in INR exclude applicable GST. Checkout is disabled. Beta
+        access is by invitation.
+      </p>
+      <div className="grid">
+        {plans.map((p) => (
+          <section className="panel" key={p.name}>
+            <small>
+              {p.name === usage.plan
+                ? "CURRENT PLAN"
+                : p.name === "Pro"
+                  ? "FEATURED"
+                  : "DJ PLAN"}
+            </small>
+            <h2>{p.name}</h2>
+            <strong className="price">
+              ₹{p.price.toLocaleString("en-IN")}
+            </strong>
+            {p.price > 0 && " / month"}
+            <p>
+              {p.limit} AI {p.limit === 1 ? "set for life" : "sets per month"} ·{" "}
+              {p.credits} credits
+            </p>
+            {p.features.map((f) => (
+              <p key={f}>{f}</p>
+            ))}
+            {p.price > 0 && (
+              <small>
+                Launch ₹{p.launch} / month · Annual ₹{p.annual}
+              </small>
             )}
-
-
-            {!error && (
-
-                <>
-
-                    <Box
-                        sx={{
-                            display: "flex",
-                            justifyContent: "center",
-                            mb: 5
-                        }}
-                    >
-
-                        <ToggleButtonGroup
-                            value={billing}
-                            exclusive
-                            onChange={handleBillingChange}
-                            aria-label="billing cycle"
-                        >
-
-                            <ToggleButton
-                                value="monthly"
-                                sx={{
-                                    px: 4
-                                }}
-                            >
-
-                                Monthly
-
-                            </ToggleButton>
-
-
-                            <ToggleButton
-                                value="yearly"
-                                sx={{
-                                    px: 4
-                                }}
-                            >
-
-                                Yearly — Save ₹1,589
-
-                            </ToggleButton>
-
-                        </ToggleButtonGroup>
-
-                    </Box>
-
-
-                    {visiblePlans.length === 0 ? (
-
-                        <Alert severity="warning">
-
-                            No subscription plans are currently available.
-
-                        </Alert>
-
-                    ) : (
-
-                        <Box
-                            sx={{
-                                display: "grid",
-
-                                gridTemplateColumns: {
-                                    xs: "1fr",
-                                    lg: "repeat(2, minmax(0, 1fr))"
-                                },
-
-                                gap: 4,
-
-                                alignItems: "stretch"
-                            }}
-                        >
-
-                            {visiblePlans.map((plan) => (
-
-                                <PlanCard
-                                    key={plan.id}
-                                    plan={plan}
-                                    selectedBilling={billing}
-                                />
-
-                            ))}
-
-                        </Box>
-
-                    )}
-
-
-                    <FeatureTable />
-
-                </>
-
-            )}
-
-        </DashboardLayout>
-
-    );
-
+          </section>
+        ))}
+      </div>
+      <p>
+        One credit covers up to ₹50 of a release price. Music acquisitions use
+        credits separately from AI generations. Monthly credits carry over for
+        one additional cycle within an annual pass.
+      </p>
+    </div>
+  );
 }
